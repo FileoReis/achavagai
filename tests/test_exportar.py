@@ -41,10 +41,7 @@ def test_planilha_separa_datas_categorias_e_mantem_links(tmp_path, vaga):
     assert ws["A2"].value == 85.0 and ws["C2"].value == "Técnico deInformaticaN1"
     assert ws["B2"].value == "sim"
     assert ws["I2"].value == "https://x.com/1"  # URL HTTPS original continua visível/copiável
-    assert ws["I2"].hyperlink.target.startswith("achavagai://open/")
-    token = ws["I2"].hyperlink.target.rsplit("/", 1)[-1]
-    import base64
-    assert base64.urlsafe_b64decode(token + "=" * (-len(token) % 4)).decode() == "https://x.com/1"
+    assert ws["I2"].hyperlink.target == "https://x.com/1"
     assert ws["J2"].value == "Pesquisa direta" and ws["K2"].value == "Sim"
     assert ws.max_row == 3  # duas vagas com data confirmada
 
@@ -95,7 +92,7 @@ def test_aba_de_mensagens_so_existe_quando_ha_mensagens(tmp_path, vaga):
     aba = com["Mensagens de Candidatura"]
     assert aba["A2"].value == "Auxiliar" and aba["C2"].value == "Olá, tenho interesse na vaga."
     assert aba["B2"].value == "https://x.com/1"
-    assert aba["B2"].hyperlink.target.startswith("achavagai://open/")
+    assert aba["B2"].hyperlink.target == "https://x.com/1"
 
 
 def test_planilha_vazia_nao_quebra(tmp_path):
@@ -275,24 +272,26 @@ def test_cria_central_mesmo_sem_links_validos_para_abrir_excel_html_e_pasta(tmp_
     assert "Nenhum link de candidatura valido" in conteudo
 
 
-def test_hiperlink_excel_usa_protocolo_local_e_mantem_url_https_visivel(tmp_path, vaga):
-    import base64
-
+def test_hiperlink_excel_usa_https_nativo_aceito_pelo_excel(tmp_path, vaga):
     url = "https://br.jooble.org/desc/123?ckey=CPD&pos=2"
-    salvo = exportar.salvar_excel([(vaga(titulo="Auxiliar CPD", link=url, data_publicacao="hoje"), 90, "compatível")], [], tmp_path / "protocol.xlsx")
+    salvo = exportar.salvar_excel(
+        [(vaga(titulo="Auxiliar CPD", link=url, data_publicacao="hoje"), 90, "compatível")],
+        [], tmp_path / "https_nativo.xlsx",
+    )
     celula = load_workbook(salvo)["Vagas"]["I2"]
     assert celula.value == url
-    assert celula.hyperlink.target.startswith("achavagai://open/")
-    token = celula.hyperlink.target.rsplit("/", 1)[-1]
-    assert base64.urlsafe_b64decode(token + "=" * (-len(token) % 4)).decode("utf-8") == url
+    assert celula.hyperlink.target == url
+    assert celula.hyperlink.target.startswith(("http://", "https://"))
+    assert "achavagai://" not in celula.hyperlink.target
 
-    ps1 = salvo.with_name("abrir_links_chrome_protocol.ps1").read_text(encoding="utf-8-sig")
-    assert "Install-AchaVagAIProtocol" not in ps1
-    assert "opção 6" not in ps1.lower()
-    assert "AchaVagAI configura automaticamente a abertura no Chrome" in ps1
-    assert "$protocolo.Scheme -ne 'achavagai'" in exportar._HANDLER_PROTOCOLO_PS1
-    assert "Start-Process -FilePath $chrome" in exportar._HANDLER_PROTOCOLO_PS1
-    assert "netvagas.com.br" not in exportar._HANDLER_PROTOCOLO_PS1
+    ajuda = load_workbook(salvo)["Como abrir links"]
+    texto_ajuda = " ".join(str(c.value or "") for row in ajuda.iter_rows() for c in row)
+    assert "HTTPS convencionais" in texto_ajuda
+    assert "protocolo local" not in texto_ajuda.lower()
+
+    ps1 = salvo.with_name("abrir_links_chrome_https_nativo.ps1").read_text(encoding="utf-8-sig")
+    assert "ms-settings:defaultapps" in ps1
+    assert "achavagai://" not in ps1
 
 
 def test_link_direto_para_netvagas_nao_vira_hyperlink(tmp_path, vaga):
@@ -307,7 +306,7 @@ def test_link_direto_para_netvagas_nao_vira_hyperlink(tmp_path, vaga):
 
 
 
-def test_link_netvagas_recebido_da_jooble_vira_hyperlink_e_entra_na_central(tmp_path, vaga):
+def test_link_netvagas_recebido_da_jooble_nao_vira_hyperlink(tmp_path, vaga):
     url = "https://www.netvagas.com.br/empresa/anuncios/vaga/123"
     item = vaga(
         titulo="Técnico de Informática",
@@ -319,15 +318,12 @@ def test_link_netvagas_recebido_da_jooble_vira_hyperlink_e_entra_na_central(tmp_
     )
     destino = exportar.salvar_excel([(item, 80, "Resultado retornado pela Jooble")], [], tmp_path / "jooble_netvagas.xlsx")
     celula = load_workbook(destino)["Vagas"]["I2"]
-    assert celula.value == url
-    assert celula.hyperlink.target.startswith("achavagai://open/")
-
+    assert celula.hyperlink is None
     ps1 = destino.with_name("abrir_links_chrome_jooble_netvagas.ps1").read_text(encoding="utf-8-sig")
-    assert url in __import__("base64").b64decode(
-        __import__("re").search(r"\$encoded = '([A-Za-z0-9+/=]+)'", ps1).group(1)
-    ).decode("utf-8")
+    assert url not in ps1
 
-def test_protocolo_personalizado_excel_nao_exige_acao_manual(tmp_path, vaga):
+
+def test_central_usa_apenas_hyperlinks_web_padrao(tmp_path, vaga):
     ranking = [
         (vaga(titulo="Motorista B", link="https://br.jooble.org/desc/123?a=1&b=2", data_publicacao="hoje"), 90, "CNH B"),
     ]
@@ -337,56 +333,19 @@ def test_protocolo_personalizado_excel_nao_exige_acao_manual(tmp_path, vaga):
 
     assert "Get-WpsOfficePath" in ps1
     assert "OpenAs_RunDLL" in ps1
-    trecho = ps1.split("function Abrir-Planilha", 1)[1].split("function Mostrar-StatusLinksExcel", 1)[0]
-    assert "Ensure-AchaVagAIProtocol" not in trecho
-    assert "Install-AchaVagAIProtocol" not in ps1
-    assert "Testar-ProtocoloExcel" not in ps1
+    assert "ms-settings:defaultapps" in ps1
+    assert "achavagai://" not in ps1.lower()
+    assert "achavagai://" not in bat.lower()
     assert "[6]" not in bat and "[7]" not in bat
-    assert "CurrentUser.CreateSubKey" not in ps1
 
 
-def test_salvar_excel_registra_protocolo_automaticamente_no_windows(tmp_path, vaga, monkeypatch):
-    monkeypatch.setattr(exportar.sys, "platform", "win32")
-    chamadas = []
-    monkeypatch.setattr(
-        exportar, "_registrar_protocolo_windows",
-        lambda: (chamadas.append("registro") or True, "Links configurados automaticamente."),
-    )
-    url = "https://br.jooble.org/desc/123?ckey=CPD"
-    destino = exportar.salvar_excel(
-        [(vaga(titulo="Auxiliar CPD", link=url, data_publicacao="hoje"), 90, "compatível")],
-        [], tmp_path / "automatico.xlsx",
-    )
-    celula = load_workbook(destino)["Vagas"]["I2"]
-    assert chamadas == ["registro"]
-    assert celula.value == url
-    assert celula.hyperlink.target.startswith("achavagai://open/")
-    assert exportar.obter_status_protocolo_windows() == (True, "Links configurados automaticamente.")
-
-
-def test_se_registro_automatico_falhar_planilha_recebe_https_nativo(tmp_path, vaga, monkeypatch):
-    monkeypatch.setattr(exportar.sys, "platform", "win32")
-    monkeypatch.setattr(exportar, "_registrar_protocolo_windows", lambda: (False, "registro bloqueado"))
-    url = "https://br.jooble.org/desc/123?ckey=CPD"
-    destino = exportar.salvar_excel(
-        [(vaga(titulo="Auxiliar CPD", link=url, data_publicacao="hoje"), 90, "compatível")],
-        [], tmp_path / "fallback.xlsx",
-    )
-    celula = load_workbook(destino)["Vagas"]["I2"]
-    assert celula.value == url
-    assert celula.hyperlink.target == url
-    assert exportar.obter_status_protocolo_windows() == (False, "registro bloqueado")
-
-
-def test_registro_windows_grava_handler_e_protocolo_no_hkcu(tmp_path, monkeypatch):
+def test_status_windows_reconhece_chrome_padrao_para_http_e_https(monkeypatch):
     import sys
-    from types import SimpleNamespace
 
     class FakeRegistry:
         HKEY_CURRENT_USER = object()
+        HKEY_CLASSES_ROOT = object()
         KEY_READ = 0x20019
-        KEY_SET_VALUE = 0x0002
-        REG_SZ = 1
         dados = {}
 
         @classmethod
@@ -397,61 +356,38 @@ def test_registro_windows_grava_handler_e_protocolo_no_hkcu(tmp_path, monkeypatc
             return chave
 
         @classmethod
-        def CreateKeyEx(cls, root, path, reserved=0, access=0):
-            chave = (root, path)
-            cls.dados.setdefault(chave, {})
-            return chave
-
-        @classmethod
-        def SetValueEx(cls, chave, nome, reserved, tipo, valor):
-            cls.dados.setdefault(chave, {})[nome] = valor
-
-        @classmethod
         def QueryValueEx(cls, chave, nome):
             if nome not in cls.dados.get(chave, {}):
                 raise FileNotFoundError(nome)
-            return cls.dados[chave][nome], cls.REG_SZ
+            return cls.dados[chave][nome], 1
 
         @staticmethod
         def CloseKey(chave):
             return None
 
     FakeRegistry.dados = {}
+    for esquema in ("http", "https"):
+        caminho = rf"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\{esquema}\UserChoice"
+        FakeRegistry.dados[(FakeRegistry.HKEY_CURRENT_USER, caminho)] = {"ProgId": "ChromeHTML"}
+        cmd = r"ChromeHTML\shell\open\command"
+        FakeRegistry.dados[(FakeRegistry.HKEY_CLASSES_ROOT, cmd)] = {
+            "": r'"C:\Program Files\Google\Chrome\Application\chrome.exe" -- "%1"'
+        }
+
     monkeypatch.setitem(sys.modules, "winreg", FakeRegistry)
     monkeypatch.setattr(exportar.sys, "platform", "win32")
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "LocalAppData"))
-    windir = tmp_path / "Windows"
-    powershell = windir / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
-    powershell.parent.mkdir(parents=True)
-    powershell.write_text("fake", encoding="utf-8")
-    monkeypatch.setenv("WINDIR", str(windir))
-
-    ok, mensagem = exportar._registrar_protocolo_windows()
-    assert ok, mensagem
-    handler = tmp_path / "LocalAppData" / "AchaVagAI" / "abrir_link_chrome.ps1"
-    assert handler.is_file()
-    assert "jooble-external-destinations-enabled-2026-12-07" in handler.read_text(encoding="utf-8-sig")
-
-    base_key = (FakeRegistry.HKEY_CURRENT_USER, r"Software\Classes\achavagai")
-    command_key = (FakeRegistry.HKEY_CURRENT_USER, r"Software\Classes\achavagai\shell\open\command")
-    assert FakeRegistry.dados[base_key][""] == "URL:AchaVagAI - abrir vagas no Google Chrome"
-    assert "URL Protocol" in FakeRegistry.dados[base_key]
-    comando = FakeRegistry.dados[command_key][""]
-    assert str(handler) in comando and '"%1"' in comando
-
-    # Atualizações futuras reconhecem a instalação existente e não criam conflito.
-    ok2, mensagem2 = exportar._registrar_protocolo_windows()
-    assert ok2, mensagem2
+    ok, mensagem = exportar.obter_status_protocolo_windows()
+    assert ok
+    assert "Google Chrome" in mensagem
 
 
-def test_registro_windows_nao_sobrescreve_protocolo_de_outro_aplicativo(tmp_path, monkeypatch):
+def test_status_windows_detecta_associacao_errada_e_nao_tenta_altera_la(monkeypatch):
     import sys
 
     class FakeRegistry:
         HKEY_CURRENT_USER = object()
+        HKEY_CLASSES_ROOT = object()
         KEY_READ = 0x20019
-        KEY_SET_VALUE = 0x0002
-        REG_SZ = 1
         dados = {}
 
         @classmethod
@@ -462,43 +398,31 @@ def test_registro_windows_nao_sobrescreve_protocolo_de_outro_aplicativo(tmp_path
             return chave
 
         @classmethod
-        def CreateKeyEx(cls, root, path, reserved=0, access=0):
-            chave = (root, path)
-            cls.dados.setdefault(chave, {})
-            return chave
-
-        @classmethod
-        def SetValueEx(cls, chave, nome, reserved, tipo, valor):
-            cls.dados.setdefault(chave, {})[nome] = valor
-
-        @classmethod
         def QueryValueEx(cls, chave, nome):
             if nome not in cls.dados.get(chave, {}):
                 raise FileNotFoundError(nome)
-            return cls.dados[chave][nome], cls.REG_SZ
+            return cls.dados[chave][nome], 1
 
         @staticmethod
         def CloseKey(chave):
             return None
 
-    FakeRegistry.dados = {
-        (FakeRegistry.HKEY_CURRENT_USER, r"Software\Classes\achavagai"): {
-            "": "URL:Another application", "URL Protocol": ""
-        },
-        (FakeRegistry.HKEY_CURRENT_USER, r"Software\Classes\achavagai\shell\open\command"): {
-            "": '"C:\\OtherApp\\open.exe" "%1"'
-        },
-    }
+    FakeRegistry.dados = {}
+    for esquema in ("http", "https"):
+        caminho = rf"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\{esquema}\UserChoice"
+        FakeRegistry.dados[(FakeRegistry.HKEY_CURRENT_USER, caminho)] = {"ProgId": r"Applications\explorer.exe"}
     monkeypatch.setitem(sys.modules, "winreg", FakeRegistry)
     monkeypatch.setattr(exportar.sys, "platform", "win32")
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "LocalAppData"))
-    windir = tmp_path / "Windows"
-    powershell = windir / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
-    powershell.parent.mkdir(parents=True)
-    powershell.write_text("fake", encoding="utf-8")
-    monkeypatch.setenv("WINDIR", str(windir))
-
-    ok, mensagem = exportar._registrar_protocolo_windows()
+    ok, mensagem = exportar.obter_status_protocolo_windows()
     assert not ok
-    assert "outro aplicativo" in mensagem
-    assert FakeRegistry.dados[(FakeRegistry.HKEY_CURRENT_USER, r"Software\Classes\achavagai\shell\open\command")][""] == '"C:\\OtherApp\\open.exe" "%1"'
+    assert "não é o Google Chrome" in mensagem
+    assert FakeRegistry.dados[(FakeRegistry.HKEY_CURRENT_USER, rf"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice")]["ProgId"] == r"Applications\explorer.exe"
+
+
+def test_configuracoes_default_apps_abrem_por_acao_do_usuario(monkeypatch):
+    import sys
+    chamadas = []
+    monkeypatch.setattr(exportar.sys, "platform", "win32")
+    monkeypatch.setattr(exportar.os, "startfile", lambda alvo: chamadas.append(alvo), raising=False)
+    assert exportar.abrir_configuracoes_default_apps_windows()
+    assert chamadas == ["ms-settings:defaultapps"]

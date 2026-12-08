@@ -1,20 +1,9 @@
-# 2026-12-08 — Links do Excel clicáveis sem opção manual
+# Correção dos hyperlinks do Excel — 08/12/2026
 
-## O que mudou
-- O AchaVagAI registra automaticamente o protocolo `achavagai://` ao gerar a planilha no Windows.
-- O registro fica somente em `HKCU\Software\Classes\achavagai`; não exige administrador.
-- O handler é salvo em `%LOCALAPPDATA%\AchaVagAI\abrir_link_chrome.ps1` e atualizado automaticamente a cada exportação.
-- As células exibem a URL HTTPS original, mas usam `achavagai://open/...` como destino clicável, para abrir o Chrome sem depender do mapeamento HTTP/HTTPS defeituoso do Windows.
-- A opção manual de instalação e o teste manual de protocolo foram removidos do menu `.bat`.
-- A Central mantém as opções 1–5 e 0.
-
-## Segurança e fallback
-- O protocolo só é registrado se estiver livre ou já pertencer ao AchaVagAI.
-- Um protocolo registrado por outro aplicativo não é sobrescrito.
-- Se o registro automático falhar ou estiver ocupado, as células usam links HTTPS convencionais e o terminal informa que a abertura depende do navegador padrão do Windows.
-- O handler valida o esquema HTTP/HTTPS e usa o Chrome diretamente.
-
-## Validação
-- 601 testes automatizados aprovados.
-- Testes para registro automático, atualização repetida, prevenção de sobrescrita de protocolo de terceiros e fallback HTTPS.
-- A execução real no Windows/Excel do usuário ainda precisa ser confirmada após a atualização.
+- Removido o uso do protocolo personalizado `achavagai://` nos hyperlinks do XLSX. O Excel recusava esse esquema com a mensagem: somente `http`, `https` e `mailto` são permitidos.
+- Todas as células de link agora gravam o endereço `http://` ou `https://` real como destino do hyperlink, incluindo links da Jooble.
+- O AchaVagAI verifica a associação de `HTTP` e `HTTPS` no perfil atual do Windows.
+- Se o Google Chrome não for o padrão, a execução interativa abre `ms-settings:defaultapps` e orienta a selecionar Chrome para HTTP e HTTPS. Em `--sim`, apenas informa o caminho, sem abrir telas.
+- Não tenta alterar silenciosamente `UserChoice`: o Windows protege essa preferência e exige confirmação do usuário.
+- A Central `.bat` mantém a abertura direta de vagas no Chrome; a abertura da planilha continua usando Excel/LibreOffice/WPS.
+- Links de planilhas antigas que tenham destino `achavagai://` precisam ser regenerados; as novas planilhas terão hyperlinks HTTPS nativos.

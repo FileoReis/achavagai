@@ -226,3 +226,10 @@ def test_painel_persiste_preferencias_de_filtro_no_navegador(tmp_path, vaga):
     assert "restoreUiPreferences()" in texto
     assert "saveUiPreferences()" in texto
     assert "Limpar filtros" in texto
+
+
+def test_html_nao_exibe_link_netvagas_mesmo_se_chamado_diretamente():
+    from html_report import _url_segura
+
+    assert _url_segura("https://www.netvagas.com.br/empresa/anuncios/vaga/123") == ""
+    assert _url_segura("https://br.jooble.org/desc/123") == "https://br.jooble.org/desc/123"

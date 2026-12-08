@@ -246,3 +246,21 @@
 - Se o registro automático falhar, o XLSX usa um hyperlink HTTPS convencional e a mensagem final explica a limitação.
 - Removidas as opções manuais 6/7 da Central.
 - 601 testes automatizados aprovados, incluindo registro automático simulado, atualização idempotente e prevenção de sobrescrita de outro protocolo.
+
+
+## 2026-12-08 — Correção definitiva dos hyperlinks nativos do Excel
+
+- Removido o destino `achavagai://` dos hyperlinks do XLSX. A mensagem do Excel confirmou que esse esquema é bloqueado; somente `http`, `https` e `mailto` são aceitos.
+- As células agora gravam o URL HTTPS original diretamente como hyperlink externo.
+- O exportador verifica as associações `HTTP` e `HTTPS` em `UserChoice` e identifica se o Google Chrome está como padrão.
+- Em execução interativa, se o Chrome não for o padrão, o AchaVagAI abre `ms-settings:defaultapps` para o usuário confirmar a associação. Em `--sim`, não abre configurações.
+- Não tenta modificar `UserChoice` por registro, nem instala protocolo customizado; a alteração silenciosa não é suportada pelo Windows.
+- As planilhas antigas com destino `achavagai://` precisam ser geradas novamente para conter hyperlinks HTTPS nativos.
+
+
+## 2026-12-08 — Reaplicação do bloqueio integral do NetVagas
+- Corrigida regressão introduzida em 07/12: resultados Jooble cujo `source`/`publisher` identifica NetVagas voltam a ser descartados mesmo quando o link fornecido é `/desc/`.
+- URLs Jooble `/away/` são verificadas antes de serem oferecidas: destino NetVagas é descartado; destino externo seguro é substituído pelo link direto; destino não verificável é descartado.
+- Removidas exceções Jooble na deduplicação, exportação XLSX e geração da Central/HTML.
+- A mensagem da execução informa quantos anúncios NetVagas e redirecionamentos `/away/` não verificáveis foram removidos.
+- Testes de regressão cobrem publisher NetVagas, URL direta NetVagas, redirecionamento HTTP, JavaScript e destino não verificável.

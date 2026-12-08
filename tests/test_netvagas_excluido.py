@@ -18,7 +18,7 @@ def test_netvagas_direto_continua_bloqueado_fora_da_jooble():
     assert dominio_bloqueado("https://www.netvagas.com.br/empresa/anuncios/vaga/")
 
 
-def test_link_netvagas_com_origem_jooble_passa_na_deduplicacao(vaga):
+def test_link_netvagas_com_origem_jooble_tambem_e_descartado(vaga):
     from filtros import remover_duplicadas
 
     item = vaga(
@@ -28,6 +28,4 @@ def test_link_netvagas_com_origem_jooble_passa_na_deduplicacao(vaga):
         fonte="Jooble",
         link="https://www.netvagas.com.br/empresa/anuncios/vaga/123",
     )
-    resultado = remover_duplicadas([item])
-    assert len(resultado) == 1
-    assert resultado[0].link == item.link
+    assert remover_duplicadas([item]) == []

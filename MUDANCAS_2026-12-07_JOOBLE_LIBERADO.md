@@ -1,3 +1,5 @@
+> **Nota: registro histórico. Esta liberação foi revertida em 08/12/2026. NetVagas voltou a ser excluído inclusive de anúncios recebidos pela Jooble.**
+
 # 2026-12-07 — Links da Jooble sem bloqueio de destino NetVagas
 
 ## Alteração solicitada

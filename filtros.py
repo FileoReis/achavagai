@@ -489,12 +489,9 @@ def remover_duplicadas(vagas: list) -> list:
     unicas = []
     for vaga in vagas:
         link_original = getattr(vaga, "link", "") or ""
-        # NetVagas continua fora da busca direta. Exceção explícita: links
-        # retornados pela API Jooble são preservados a pedido do usuário,
-        # inclusive quando o destino externo reportado é NetVagas.
-        fonte = str(getattr(vaga, "fonte", "") or "").strip().casefold()
-        origem_jooble = fonte == "jooble"
-        if dominio_bloqueado(link_original) and not origem_jooble:
+        # Política uniforme: o NetVagas não pode entrar no resultado por
+        # nenhum coletor, inclusive agregadores como a Jooble.
+        if dominio_bloqueado(link_original):
             continue
         link = normalizar_link(link_original)
         chave = chave_duplicata(vaga)

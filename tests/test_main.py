@@ -577,6 +577,7 @@ def test_opcao_b_da_mensagem_final_abre_o_bat_no_windows(tmp_path, monkeypatch):
     monkeypatch.setattr(main.sys, "stdin", SimpleNamespace(isatty=lambda: True))
     monkeypatch.setattr(main.sys, "platform", "win32")
     monkeypatch.setattr(main.os, "startfile", lambda caminho: aberta.append(caminho), raising=False)
+    monkeypatch.setattr(main, "obter_status_protocolo_windows", lambda: (True, "Chrome padrão"))
 
     main._mostrar_central_resultados(xlsx, html, SimpleNamespace(sim=False))
 
@@ -607,24 +608,55 @@ def test_coleta_exibe_completude_dos_cartoes_por_fonte(app):
     assert "sem empresa: 1" in app.texto
 
 
-def test_mensagem_final_confirma_configuracao_automatica_dos_links(app, monkeypatch):
+def test_mensagem_final_confirma_hyperlinks_https_quando_chrome_e_padrao(app, monkeypatch):
     app.fontes["wordpress"] = [
         app.v(titulo="Auxiliar Administrativo", empresa="Empresa A", cidade="Rio de Janeiro, RJ",
               link="https://portal.exemplo/adm", data_publicacao="hoje", descricao="Rotinas administrativas."),
     ]
-    monkeypatch.setattr(main, "obter_status_protocolo_windows", lambda: (True, "Links automáticos"))
+    monkeypatch.setattr(main, "obter_status_protocolo_windows", lambda: (True, "HTTP e HTTPS estão associados ao Google Chrome."))
     app.rodar("--sem-ia", "--sem-analise-profunda", cargo="auxiliar administrativo")
-    assert "Links da planilha configurados automaticamente" in app.texto
-    assert "Nenhuma opção extra é necessária" in app.texto
-    assert "Ativar links clicáveis do Excel" not in app.texto
+    assert "Links gravados como HTTPS nativo do Excel" in app.texto
+    assert "basta clicar na URL" in app.texto
+    assert "achavagai://" not in app.texto
 
 
-def test_mensagem_final_avisa_se_registro_automatico_falhar(app, monkeypatch):
+def test_mensagem_final_orienta_configurar_chrome_se_associacao_estiver_errada(app, monkeypatch):
     app.fontes["wordpress"] = [
         app.v(titulo="Auxiliar Administrativo", empresa="Empresa A", cidade="Rio de Janeiro, RJ",
               link="https://portal.exemplo/adm", data_publicacao="hoje", descricao="Rotinas administrativas."),
     ]
-    monkeypatch.setattr(main, "obter_status_protocolo_windows", lambda: (False, "protocolo ocupado"))
-    app.rodar("--sem-ia", "--sem-analise-profunda", cargo="auxiliar administrativo")
-    assert "Não foi possível configurar a abertura automática no Chrome" in app.texto
-    assert "protocolo ocupado" in app.texto
+    monkeypatch.setattr(main, "obter_status_protocolo_windows", lambda: (False, "HTTP=Explorer; HTTPS=Explorer"))
+    chamadas = []
+    monkeypatch.setattr(main, "abrir_configuracoes_default_apps_windows", lambda: (chamadas.append("settings") or True))
+    app.rodar("--sem-ia", "--sem-analise-profunda", "--sim", cargo="auxiliar administrativo")
+    assert "links HTTPS nativos" in app.texto
+    assert "não está associado ao Google Chrome" in app.texto
+    assert "HTTP=Explorer" in app.texto
+    assert chamadas == []  # --sim não abre telas nem interrompe execução
+
+
+def test_execucao_interativa_abre_configuracoes_quando_chrome_nao_e_padrao(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    import io
+
+    bat = tmp_path / "abrir_links_chrome_resultado.bat"
+    ps1 = tmp_path / "abrir_links_chrome_resultado.ps1"
+    xlsx = tmp_path / "resultado.xlsx"
+    html = tmp_path / "resultado.html"
+    for arquivo in (bat, ps1, xlsx, html):
+        arquivo.write_text("teste", encoding="utf-8")
+
+    chamadas = []
+    tela = io.StringIO()
+    monkeypatch.setattr(main, "console", Console(file=tela, width=200, color_system=None))
+    monkeypatch.setattr(main.console, "input", lambda prompt: "")
+    monkeypatch.setattr(main.sys, "stdin", SimpleNamespace(isatty=lambda: True))
+    monkeypatch.setattr(main.sys, "platform", "win32")
+    monkeypatch.setattr(main, "obter_status_protocolo_windows", lambda: (False, "HTTP=Explorer; HTTPS=Explorer"))
+    monkeypatch.setattr(main, "abrir_configuracoes_default_apps_windows", lambda: (chamadas.append("settings") or True))
+    monkeypatch.setattr(main.os, "startfile", lambda caminho: chamadas.append(caminho), raising=False)
+
+    main._mostrar_central_resultados(xlsx, html, SimpleNamespace(sim=False))
+
+    assert chamadas == ["settings"]
+    assert "Selecione Google Chrome e defina-o para HTTP e HTTPS" in tela.getvalue()
