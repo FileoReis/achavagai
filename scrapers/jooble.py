@@ -6,6 +6,7 @@ por chave. Por isso a paginação tem limite explícito e configurável.
 from __future__ import annotations
 
 import os
+from urllib.parse import urlsplit
 
 import requests
 
@@ -15,6 +16,36 @@ from filtros import normalizar_link
 
 URL_BASE = "https://br.jooble.org/api/"
 URL_DIAGNOSTICO = "https://br.jooble.org/api/[CHAVE OCULTA]"
+_DOMINIO_JOOBLE = "jooble.org"
+
+
+def _validar_link_jooble(link: str, sessao=None) -> tuple[bool, str, str]:
+    """Valida a URL devolvida pela API sem bloquear redirecionamentos da Jooble.
+
+    A pedido do usuário, resultados da Jooble são preservados mesmo quando o
+    editor/anunciante externo é o NetVagas. A busca direta no NetVagas continua
+    desativada; esta exceção vale apenas para itens recebidos da API Jooble.
+
+    Não segue /away durante a coleta: mantém o link original da Jooble para
+    que o usuário decida se deseja abrir o destino final. Apenas HTTP/HTTPS,
+    host presente e ausência de credenciais embutidas são aceitos.
+    ``sessao`` é mantido na assinatura por compatibilidade com chamadas/tests.
+    """
+    original = str(link or "").strip()
+    if not original:
+        return False, "", "link ausente"
+    try:
+        partes = urlsplit(original)
+        host = partes.hostname
+        # Acessar .port também valida portas malformadas quando presentes.
+        _ = partes.port
+    except ValueError:
+        return False, "", "URL inválida"
+    if partes.scheme.lower() not in {"http", "https"} or not partes.netloc or not host:
+        return False, "", "somente URLs HTTP/HTTPS com host são permitidas"
+    if partes.username or partes.password:
+        return False, "", "URL com credenciais embutidas não permitida"
+    return True, original, ""
 
 
 def _chave_item(item: dict) -> str:
@@ -113,6 +144,13 @@ def buscar_vagas_jooble(
             link = str(item.get("link") or "").strip()
             if not titulo or not link:
                 continue
+            permitido, link_validado, _motivo_link = _validar_link_jooble(link, sessao)
+            if not permitido:
+                continue
+            # Não descartamos itens pela fonte/editora reportada pela Jooble.
+            # O usuário pediu para remover esse bloqueio e aceitar os links
+            # intermediários /desc e /away, inclusive quando levam ao NetVagas.
+            link = link_validado or link
             chave_item = _chave_item(item) or f"link:{link}"
             if chave_item in vistos:
                 continue
@@ -137,6 +175,10 @@ def buscar_vagas_jooble(
         if total_informado is not None and pagina * tamanho_pagina >= total_informado:
             break
 
-    registrar_parser(URL_DIAGNOSTICO, len(vagas),
-                     f"API REST Jooble paginada (até {limite_paginas} página(s))", fonte="Jooble")
+    detalhes = (
+        f"API REST Jooble paginada (até {limite_paginas} página(s)); "
+        "links /desc e /away preservados como fornecidos pela API, "
+        "inclusive redirecionamentos para portais externos"
+    )
+    registrar_parser(URL_DIAGNOSTICO, len(vagas), detalhes, fonte="Jooble")
     return vagas

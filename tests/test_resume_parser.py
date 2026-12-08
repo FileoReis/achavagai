@@ -246,3 +246,49 @@ def test_evidencia_continua_aceitando_trecho_com_quebra_de_linha_e_pontuacao():
     texto = "Experiência profissional: Auxiliar administrativo na Loja Modelo.\nPeríodo 2019-2023."
     evidencia = "Auxiliar administrativo na Loja Modelo (2019-2023)"
     assert _cobertura_evidencia(evidencia, texto) >= 0.82
+
+
+def test_objetivo_motorista_nao_vira_experiencia_profissional():
+    texto = (
+        "Objetivo profissional\n"
+        "Motorista\n"
+        "Experiência profissional\n"
+        "Auxiliar de Logística\n"
+        "Controle de estoque e distribuição"
+    )
+    assert rp._declara_objetivo_conducao(texto) is True
+    assert rp._comprova_experiencia_conducao(texto) is False
+
+
+def test_objetivo_cpd_nao_vira_experiencia_profissional():
+    texto = (
+        "Objetivo: Auxiliar de CPD\n"
+        "Experiência Profissional\n"
+        "Auxiliar Administrativo\n"
+        "Rotinas de escritório e atendimento"
+    )
+    assert rp._comprova_experiencia_cpd(texto) is False
+
+
+def test_motorista_em_experiencia_profissional_continua_comprovado():
+    texto = (
+        "Objetivo profissional\n"
+        "Auxiliar Administrativo\n"
+        "Experiência Profissional\n"
+        "Motorista - Empresa X\n"
+        "2020 a 2023\n"
+        "Entregas e coletas."
+    )
+    assert rp._comprova_experiencia_conducao(texto) is True
+
+
+def test_cpd_em_historico_profissional_continua_comprovado():
+    texto = (
+        "Objetivo profissional\n"
+        "Auxiliar Administrativo\n"
+        "Histórico Profissional\n"
+        "Auxiliar de CPD - Empresa X\n"
+        "2020 a 2023\n"
+        "Processamento de dados e suporte aos usuários."
+    )
+    assert rp._comprova_experiencia_cpd(texto) is True

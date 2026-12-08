@@ -20,14 +20,20 @@ class FakeResponse:
 
 
 class FakeSession:
-    def __init__(self, pages):
+    def __init__(self, pages, redirects=None):
         self.pages = pages
+        self.redirects = redirects or {}
         self.headers = {}
         self.calls = []
+        self.get_calls = []
 
     def post(self, url, json, timeout):
         self.calls.append((url, dict(json), timeout))
         return FakeResponse(self.pages[json["page"]])
+
+    def get(self, url, timeout, allow_redirects, stream):
+        self.get_calls.append((url, timeout, allow_redirects, stream))
+        return self.redirects[url]
 
 
 def _job(i):
@@ -130,3 +136,74 @@ def test_jooble_respeita_tres_paginas_padrao_quando_api_tem_mais(monkeypatch):
 
     assert len(vagas) == 90
     assert [call[1]["page"] for call in fake.calls] == [1, 2, 3]
+
+
+def test_jooble_preserva_link_away_mesmo_quando_destino_e_netvagas(monkeypatch):
+    import scrapers.jooble as modulo
+
+    away = "https://br.jooble.org/away/teste-away-01"
+    fake = FakeSession({1: {"totalCount": 1, "jobs": [{**_job(1), "link": away}]}})
+    monkeypatch.setenv("JOOBLE_API_KEY", "chave-de-teste")
+    monkeypatch.setattr(modulo.requests, "Session", lambda: fake)
+
+    vagas = buscar_vagas_jooble("Informática", max_resultados=30, max_paginas=1)
+
+    assert len(vagas) == 1
+    assert vagas[0].link == away
+    # O coletor não segue o /away; mantém a URL original da Jooble.
+    assert not hasattr(fake, "get_calls") or fake.get_calls == []
+
+
+def test_jooble_preserva_link_away_quando_destino_nao_pode_ser_verificado(monkeypatch):
+    import scrapers.jooble as modulo
+
+    away = "https://br.jooble.org/away/teste-incerto-01"
+    fake = FakeSession({1: {"totalCount": 1, "jobs": [{**_job(4), "link": away}]}})
+    monkeypatch.setenv("JOOBLE_API_KEY", "chave-de-teste")
+    monkeypatch.setattr(modulo.requests, "Session", lambda: fake)
+
+    vagas = buscar_vagas_jooble("Informática", max_resultados=30, max_paginas=1)
+
+    assert len(vagas) == 1
+    assert vagas[0].link == away
+
+
+def test_jooble_preserva_resultado_quando_source_indica_netvagas(monkeypatch):
+    import scrapers.jooble as modulo
+
+    item = {**_job(6), "link": "https://br.jooble.org/desc/6", "source": "NetVagas"}
+    fake = FakeSession({1: {"totalCount": 1, "jobs": [item]}})
+    monkeypatch.setenv("JOOBLE_API_KEY", "chave-de-teste")
+    monkeypatch.setattr(modulo.requests, "Session", lambda: fake)
+
+    vagas = buscar_vagas_jooble("Informática", max_resultados=30, max_paginas=1)
+
+    assert len(vagas) == 1
+    assert vagas[0].link == "https://br.jooble.org/desc/6"
+    assert vagas[0].fonte == "Jooble"
+
+
+def test_jooble_preserva_url_direta_netvagas_retornada_pela_api(monkeypatch):
+    import scrapers.jooble as modulo
+
+    destino = "https://www.netvagas.com.br/empresa/anuncios/vaga/123"
+    item = {**_job(7), "link": destino, "source": "NetVagas"}
+    fake = FakeSession({1: {"totalCount": 1, "jobs": [item]}})
+    monkeypatch.setenv("JOOBLE_API_KEY", "chave-de-teste")
+    monkeypatch.setattr(modulo.requests, "Session", lambda: fake)
+
+    vagas = buscar_vagas_jooble("Informática", max_resultados=30, max_paginas=1)
+
+    assert len(vagas) == 1
+    assert vagas[0].link == destino
+
+
+def test_jooble_rejeita_esquemas_inseguros(monkeypatch):
+    import scrapers.jooble as modulo
+
+    item = {**_job(8), "link": "javascript:alert(1)"}
+    fake = FakeSession({1: {"totalCount": 1, "jobs": [item]}})
+    monkeypatch.setenv("JOOBLE_API_KEY", "chave-de-teste")
+    monkeypatch.setattr(modulo.requests, "Session", lambda: fake)
+
+    assert buscar_vagas_jooble("Informática", max_resultados=30, max_paginas=1) == []

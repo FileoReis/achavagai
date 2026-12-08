@@ -556,6 +556,7 @@ def test_resultado_final_exibe_central_bat_e_opcao_de_menu(app):
     assert "Abrir uma vaga pelo número" in texto
     assert "Abrir a planilha Excel" in texto
     assert "Abrir o painel visual no navegador" in texto
+    assert "Ativar links clicáveis do Excel no Chrome" not in texto
 
 
 def test_opcao_b_da_mensagem_final_abre_o_bat_no_windows(tmp_path, monkeypatch):
@@ -604,3 +605,26 @@ def test_coleta_exibe_completude_dos_cartoes_por_fonte(app):
     assert "Completude dos cartões" in app.texto
     assert "sem data: 1" in app.texto
     assert "sem empresa: 1" in app.texto
+
+
+def test_mensagem_final_confirma_configuracao_automatica_dos_links(app, monkeypatch):
+    app.fontes["wordpress"] = [
+        app.v(titulo="Auxiliar Administrativo", empresa="Empresa A", cidade="Rio de Janeiro, RJ",
+              link="https://portal.exemplo/adm", data_publicacao="hoje", descricao="Rotinas administrativas."),
+    ]
+    monkeypatch.setattr(main, "obter_status_protocolo_windows", lambda: (True, "Links automáticos"))
+    app.rodar("--sem-ia", "--sem-analise-profunda", cargo="auxiliar administrativo")
+    assert "Links da planilha configurados automaticamente" in app.texto
+    assert "Nenhuma opção extra é necessária" in app.texto
+    assert "Ativar links clicáveis do Excel" not in app.texto
+
+
+def test_mensagem_final_avisa_se_registro_automatico_falhar(app, monkeypatch):
+    app.fontes["wordpress"] = [
+        app.v(titulo="Auxiliar Administrativo", empresa="Empresa A", cidade="Rio de Janeiro, RJ",
+              link="https://portal.exemplo/adm", data_publicacao="hoje", descricao="Rotinas administrativas."),
+    ]
+    monkeypatch.setattr(main, "obter_status_protocolo_windows", lambda: (False, "protocolo ocupado"))
+    app.rodar("--sem-ia", "--sem-analise-profunda", cargo="auxiliar administrativo")
+    assert "Não foi possível configurar a abertura automática no Chrome" in app.texto
+    assert "protocolo ocupado" in app.texto

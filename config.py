@@ -103,6 +103,8 @@ JOOBLE_MAX_PAGINAS_POR_TERMO = 3  # 3 páginas x 30 = até 90 resultados por ter
 # diagnóstico registra o status e a coleta segue sem tentar contornar bloqueios.
 VAGASRIO_USAR_REST_FALLBACK = True
 
+# NetVagas foi deliberadamente excluído a pedido do usuário por ser um portal pago.
+# Não o adicione a SITES_ATIVOS nem ao cadastro SITES_WORDPRESS sem nova autorização.
 SITES_ATIVOS = {
     # LinkedIn e Indeed ficam desativados por padrão: ambos proíbem coleta
     # automatizada sem autorização expressa. Os links manuais são exibidos no

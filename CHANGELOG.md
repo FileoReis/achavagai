@@ -1,3 +1,11 @@
+## 02/12/2026 — Consultor de carreira baseado em evidências
+
+- Novo módulo `consultor.py`: matriz de requisitos, evidências, lacunas e pontuação determinística, sem permitir que a IA sobrescreva score ou incompatibilidades.
+- Experiência de motorista e CPD passam a exigir evidência ocupacional no histórico; CNH/logística e informática genérica não são prova suficiente.
+- Objetivo profissional não é confundido com experiência de trabalho; formação não é contada como experiência.
+- NetVagas continua fora de todas as fontes ativas; incluído teste de regressão e documentação da exclusão solicitada.
+- Testes: 582 aprovados.
+
 ## 24/11/2026 — Melhorias de coleta e diagnóstico
 
 - Jooble: paginação habilitada, até 3 páginas de 30 vagas por termo por padrão; interrompe ao atingir `totalCount`, uma página curta ou ausência de novos anúncios. Deduplica IDs entre páginas e não inclui a chave real nas mensagens de erro.
@@ -193,3 +201,48 @@
 - Cache do consultor invalidado por mudanças relevantes no conteúdo da vaga.
 - Análise local identifica múltiplas categorias de CNH informadas em um anúncio.
 - 573 testes automatizados aprovados; JavaScript validado com `node --check`; CSS sem erros de parsing.
+
+
+## 2026-12-02 — Abertura no Windows e exclusão de NetVagas via Jooble
+
+- Central `.bat`: opção 2 abre planilha por `EXCEL.EXE` ou LibreOffice, sem depender da associação `.xlsx`.
+- Central: opção 5 orienta/caminha para a configuração de protocolos HTTP/HTTPS do Windows.
+- Jooble: valida redirecionamentos `/away/`, remove destino `netvagas.com.br` e descarta destino não verificável.
+- Política central: bloqueia links diretos do domínio NetVagas na coleta consolidada e na exportação.
+- Validação após extração: 593 testes automatizados aprovados.
+
+
+## 2026-12-02 — Correção da abertura do Excel e hyperlinks no Chrome
+- A opção 2 da Central agora tenta abrir a planilha por automação COM do Excel antes de recorrer ao executável e ao LibreOffice.
+- A descoberta do Excel inclui Office Click-to-Run, App Paths e o comando associado ao tipo XLSX.
+- Se a abertura falhar, os detalhes são registrados em `AchaVagAI_Central.log` e permanecem visíveis no menu.
+- Os links do Excel mantêm a URL HTTPS original como texto copiável, mas usam alvo `achavagai://` para contornar a associação HTTP/HTTPS defeituosa do Windows.
+- A opção 6 instala, com consentimento explícito, um handler local por usuário em `HKCU\Software\Classes\achavagai`; não exige administrador.
+- O handler abre no Chrome, aceita somente HTTP/HTTPS e mantém o bloqueio de destinos NetVagAs.
+
+
+## 2026-12-02 — Correção aprofundada de abertura no Windows
+
+- Registro do protocolo `achavagai://` refeito usando `Microsoft.Win32.RegistryKey`, com leitura de verificação após a gravação.
+- A instalação não sobrescreve um protocolo `achavagai` que já pertença a outro aplicativo.
+- Nova opção 7 testa o protocolo usando `https://example.com` e verifica a confirmação no log do handler.
+- A opção de abrir XLSX agora tenta Excel via COM/executável, LibreOffice e WPS; se nenhum deles for localizado, mostra o seletor de aplicativos do Windows.
+- Removido o Explorer como intermediário na abertura do XLSX para evitar que o pedido seja interpretado como abertura de pasta.
+
+
+## 2026-12-07 — Remoção do bloqueio de destinos NetVagas vindos da Jooble
+- Jooble: preserva URLs `/desc/` e `/away/` como fornecidas pela API, sem resolver redirecionamentos durante a coleta.
+- Resultados Jooble não são descartados pelo campo `source`/`publisher` indicar NetVagas.
+- Filtragem, Excel, Central `.bat` e protocolo `achavagai://` permitem destino NetVagas somente para vagas cuja fonte é Jooble.
+- Busca direta no NetVagas continua desativada; links diretos de outras fontes continuam bloqueados.
+- URLs continuam restritas a HTTP/HTTPS e URLs com credenciais embutidas ou esquemas inseguros são rejeitadas.
+
+
+## 2026-12-08 — Hyperlinks do Excel ativados automaticamente
+- Removida a exigência de escolher uma opção de instalação na Central `.bat`.
+- Ao gerar um XLSX no Windows, o Python registra/atualiza automaticamente `achavagai://` em `HKCU\Software\Classes`, sem elevação de privilégios.
+- O registro é verificado por leitura; se o protocolo já pertencer a outro aplicativo, não é sobrescrito.
+- As células continuam mostrando a URL HTTPS original; o destino clicável usa o handler local para abrir o Chrome sem depender da associação HTTP/HTTPS quebrada.
+- Se o registro automático falhar, o XLSX usa um hyperlink HTTPS convencional e a mensagem final explica a limitação.
+- Removidas as opções manuais 6/7 da Central.
+- 601 testes automatizados aprovados, incluindo registro automático simulado, atualização idempotente e prevenção de sobrescrita de outro protocolo.
