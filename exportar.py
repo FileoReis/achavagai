@@ -1,8 +1,8 @@
 """Exporta oportunidades para Excel e cria uma Central de Resultados (.BAT/.PS1).
 
-As células exibem a URL HTTPS original e recebem hyperlinks clicáveis. No Windows,
-o protocolo local AchaVagAI é registrado automaticamente para abrir os links no
-Chrome sem depender da associação HTTP/HTTPS defeituosa do sistema.
+As células recebem hyperlinks HTTPS convencionais, aceitos pelo Excel. A abertura
+é feita pelo navegador padrão configurado no Windows; o AchaVagAI verifica essa
+associação e pode abrir as configurações do Windows quando ela não aponta ao Chrome.
 """
 from __future__ import annotations
 
@@ -27,10 +27,8 @@ from politica_links import dominio_bloqueado
 LIMITE_CELULA = 32000
 LIMITE_LINK = 2000
 
-# Fora do Windows, os testes mantêm o protocolo especial para validar o workbook.
-# No Windows, o estado é definido automaticamente em salvar_excel(), antes de
-# gravar o XLSX. Se o registro local falhar, o fallback é um hyperlink HTTPS normal.
-_PROTOCOLO_WINDOWS_ATIVO = sys.platform != "win32"
+# Status da associação HTTP/HTTPS do Windows. Os hyperlinks do XLSX são sempre
+# URLs HTTPS reais; nunca usamos esquemas personalizados que o Excel bloqueia.
 _STATUS_PROTOCOLO_WINDOWS: tuple[bool, str] | None = None
 
 
@@ -72,7 +70,7 @@ def _texto_seguro_excel(valor) -> str:
     return texto
 
 
-def _url_http_valida(valor: str, permitir_netvagas: bool = False) -> str | None:
+def _url_http_valida(valor: str) -> str | None:
     texto = limpar_celula(valor).strip()
     if not texto or len(texto) > LIMITE_LINK or any(ord(ch) < 32 for ch in texto):
         return None
@@ -84,22 +82,14 @@ def _url_http_valida(valor: str, permitir_netvagas: bool = False) -> str | None:
         return None
     if partes.username or partes.password:
         return None
-    if dominio_bloqueado(texto) and not permitir_netvagas:
+    if dominio_bloqueado(texto):
         return None
     return texto
 
 
-def _link_protocolo_achavagai(url: str, permitir_netvagas: bool = False) -> str:
-    """Gera o alvo local usado pelo hyperlink clicável no Excel.
-
-    No Windows, o protocolo local é registrado automaticamente na geração da
-    planilha. Fora do Windows, é usado apenas nos testes do workbook.
-    """
-    url_valida = _url_http_valida(url, permitir_netvagas=permitir_netvagas)
-    if not url_valida:
-        return ""
-    token = base64.urlsafe_b64encode(url_valida.encode("utf-8")).decode("ascii").rstrip("=")
-    return f"achavagai://open/{token}"
+def _link_excel_http(url: str) -> str:
+    """Retorna uma URL HTTP/HTTPS válida para o hyperlink nativo do Excel."""
+    return _url_http_valida(url) or ""
 
 
 def _formatar_cabecalho(ws, n_colunas: int) -> None:
@@ -113,18 +103,13 @@ def _formatar_cabecalho(ws, n_colunas: int) -> None:
     ws.row_dimensions[1].height = 30
 
 
-def _colocar_link(celula, link: str, permitir_netvagas: bool = False) -> None:
-    url = _url_http_valida(link, permitir_netvagas=permitir_netvagas)
+def _colocar_link(celula, link: str) -> None:
+    url = _link_excel_http(link)
     if url:
-        celula.value = url  # mantém a URL HTTPS visível e copiável
-        if sys.platform == "win32" and not _PROTOCOLO_WINDOWS_ATIVO:
-            # Fallback padrão: continua sendo um hyperlink HTTPS real do Excel.
-            alvo = url
-        else:
-            # No Windows, o protocolo local é registrado automaticamente ao gerar
-            # a planilha; isso contorna a associação HTTP/HTTPS quebrada do usuário.
-            alvo = _link_protocolo_achavagai(url, permitir_netvagas=permitir_netvagas)
-        celula.hyperlink = alvo
+        # O Excel aceita hyperlinks HTTP/HTTPS/mailto. Esquemas personalizados,
+        # como achavagai://, são recusados pelo próprio Excel e não podem abrir.
+        celula.value = url
+        celula.hyperlink = url
         celula.font = Font(color="0563C1", underline="single")
         celula.alignment = Alignment(wrap_text=True, vertical="top")
     else:
@@ -186,7 +171,7 @@ def _preencher_aba(
         )
         ws.append(valores if incluir_categoria else valores[:9])
         linha = ws.max_row
-        _colocar_link(ws.cell(row=linha, column=9), link, permitir_netvagas=str(getattr(item[0], "fonte", "")).casefold() == "jooble")
+        _colocar_link(ws.cell(row=linha, column=9), link)
         nota = ws.cell(row=linha, column=1)
         nota.alignment = Alignment(horizontal="center", vertical="center")
         nota.fill = _VERDE if item[1] >= 80 else (_AMARELO if item[1] >= 50 else _VERMELHO)
@@ -212,15 +197,15 @@ def _aba_ajuda(wb: Workbook) -> None:
     ws = wb.create_sheet("Como abrir links")
     linhas = [
         ["Como abrir os links das vagas"],
-        ["Os links da coluna Link são clicáveis. No Windows, o AchaVagAI configura automaticamente um protocolo local para encaminhá-los ao Google Chrome, sem exigir que você escolha uma opção de instalação no menu."],
-        ["A configuração é feita automaticamente ao gerar a planilha, somente para seu usuário do Windows (HKCU), sem exigir administrador. Depois disso, basta clicar no link dentro do Excel."],
-        ["Se o registro automático não puder ser feito, a célula recebe um hyperlink HTTPS convencional. Nesse caso, a abertura depende do navegador padrão configurado no Windows."],
+        ["Os links da coluna Link são hyperlinks HTTPS convencionais, aceitos diretamente pelo Excel. Basta clicar no endereço para abrir a oportunidade."],
+        ["O Excel encaminha links HTTPS ao navegador padrão do Windows. Para abrir no Google Chrome, configure o Chrome como aplicativo padrão para os protocolos HTTP e HTTPS."],
+        ["O AchaVagAI verifica essa configuração ao gerar a planilha. Se o Chrome ainda não for o padrão, abre as configurações de Aplicativos padrão do Windows para você selecionar o Chrome uma única vez."],
         ["Na Central: 1 abre uma vaga pelo número; 2 abre esta planilha; 3 abre o painel/plataforma; 4 abre a pasta; 5 mostra esta ajuda; 0 sai."],
-        ["O texto visível na coluna Link é a URL HTTPS original e pode ser copiado. O clique usa o protocolo local AchaVagAI, registrado automaticamente durante a geração do arquivo, para abrir no Chrome. Links da Jooble podem encaminhar a portais externos, inclusive NetVagas."],
+        ["O destino clicável é a própria URL HTTPS visível na célula. O AchaVagAI não usa protocolos personalizados, porque o Excel os bloqueia."],
         ["Nas abas, 'Base da pontuação' identifica notas da IA/cache ou similaridade TF-IDF local. Notas TF-IDF não são comparáveis às notas da IA."],
         ["'Todas as vagas' reúne o universo que passou pelos filtros obrigatórios. Vagas não avaliadas pela IA aparecem com pontuação local e essa condição fica explícita."],
         ["'Situação da nota' informa se uma nota da IA atingiu o corte mínimo. A similaridade TF-IDF não é aprovada/reprovada por esse corte."],
-        ["A busca direta no NetVagas continua desativada. Por solicitação do usuário, links retornados pela Jooble são preservados e podem redirecionar para portais externos, inclusive NetVagas. Confira o destino antes de se candidatar."],
+        ["NetVagas está excluído da busca e dos resultados, inclusive quando aparece como editor, origem ou destino de redirecionamento da Jooble."],
         ["Atenção: nunca informe senhas ou dados bancários em páginas desconhecidas."],
     ]
     for row in linhas:
@@ -240,189 +225,112 @@ def _aba_ajuda(wb: Workbook) -> None:
     ws.freeze_panes = "A2"
 
 
-_HANDLER_PROTOCOLO_PS1 = r'''# AchaVagAI link handler version: jooble-external-destinations-enabled-2026-12-07
-param([Parameter(Position=0)][string]$Uri)
-$ErrorActionPreference = 'Stop'
-$logDir = Join-Path $env:LOCALAPPDATA 'AchaVagAI'
-$logPath = Join-Path $logDir 'abrir_links.log'
-function Write-HandlerLog([string]$Mensagem) {
-    try {
-        New-Item -ItemType Directory -Path $logDir -Force | Out-Null
-        Add-Content -LiteralPath $logPath -Value ('{0} {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Mensagem) -Encoding UTF8
-    } catch { }
-}
-try {
-    if ([string]::IsNullOrWhiteSpace($Uri)) { throw 'O link recebido está vazio.' }
-    $protocolo = [Uri]$Uri
-    if ($protocolo.Scheme -ne 'achavagai' -or $protocolo.Host -ne 'open') { throw 'Protocolo AchaVagAI inválido.' }
-    $token = $protocolo.AbsolutePath.Trim('/')
-    if ([string]::IsNullOrWhiteSpace($token) -or $token -notmatch '^[A-Za-z0-9_-]+$') { throw 'Código do link inválido.' }
-    $base64 = $token.Replace('-', '+').Replace('_', '/')
-    while (($base64.Length % 4) -ne 0) { $base64 += '=' }
-    $urlTexto = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($base64))
-    if ($urlTexto.Contains('"') -or [regex]::IsMatch($urlTexto, '[\x00-\x1F]')) { throw 'O endereço contém caracteres inválidos.' }
-    $destino = [Uri]$urlTexto
-    if ($destino.Scheme -notin @('http', 'https') -or -not $destino.Host) { throw 'Somente links HTTP/HTTPS são permitidos.' }
-    $hostDestino = $destino.IdnHost.ToLowerInvariant()
-    $chrome = $null
-    $comando = Get-Command 'chrome.exe' -ErrorAction SilentlyContinue
-    if ($comando -and $comando.Source -and (Test-Path -LiteralPath $comando.Source)) { $chrome = $comando.Source }
-    if (-not $chrome) {
-        $raizes = @($env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:LOCALAPPDATA) | Where-Object { $_ }
-        foreach ($raiz in $raizes) {
-            $candidato = Join-Path $raiz 'Google\Chrome\Application\chrome.exe'
-            if (Test-Path -LiteralPath $candidato) { $chrome = $candidato; break }
-        }
-    }
-    if (-not $chrome) { throw 'Google Chrome não encontrado. Instale o Chrome ou use a Central de Resultados.' }
-    Start-Process -FilePath $chrome -ArgumentList ('--new-tab "{0}"' -f $urlTexto) -ErrorAction Stop | Out-Null
-    Write-HandlerLog ('OK host={0}' -f $hostDestino)
-} catch {
-    Write-HandlerLog ('ERRO {0}' -f $_.Exception.Message)
-    try {
-        Add-Type -AssemblyName System.Windows.Forms -ErrorAction Stop
-        [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'AchaVagAI - abrir link', 'OK', 'Warning') | Out-Null
-    } catch { }
-    exit 1
-}
-'''
-
-
-def _registrar_protocolo_windows() -> tuple[bool, str]:
-    """Registra automaticamente achavagai:// no HKCU, sem privilégios admin.
-
-    O handler fica na pasta AchaVagAI dentro de LOCALAPPDATA. Não altera as associações
-    globais HTTP/HTTPS do Windows. Se o protocolo já pertencer a outro aplicativo,
-    não o sobrescreve; nesse caso o XLSX recebe hyperlinks HTTPS convencionais.
-    """
+def _progid_e_comando_url_windows(esquema: str) -> tuple[str, str]:
+    """Lê a associação efetiva de um protocolo no perfil atual do Windows."""
     if sys.platform != "win32":
-        return True, "Registro de protocolo não necessário nesta plataforma."
-
+        return "", ""
     try:
         import winreg  # type: ignore[import-not-found]
-    except Exception as erro:
-        return False, f"Módulo winreg indisponível: {type(erro).__name__}"
+    except Exception:
+        return "", ""
 
-    local_app_data = os.environ.get("LOCALAPPDATA")
-    windir = os.environ.get("WINDIR", r"C:\Windows")
-    if not local_app_data:
-        return False, "LOCALAPPDATA não está definido no Windows."
-
-    diretorio = Path(local_app_data) / "AchaVagAI"
-    handler_path = diretorio / "abrir_link_chrome.ps1"
-    powershell_exe = Path(windir) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
-    if not powershell_exe.is_file():
-        return False, "Windows PowerShell 5.1 não foi localizado."
-
-    base_path = r"Software\Classes\achavagai"
-    command_path = base_path + r"\shell\open\command"
-    expected_command_fragment = str(handler_path)
-    key_base = None
-    key_command = None
+    caminho = (
+        rf"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\{esquema}\UserChoice"
+    )
+    progid = ""
+    chave = None
     try:
-        # Só atualiza um registro já pertencente ao AchaVagAI. Nunca toma o lugar
-        # de outro aplicativo que eventualmente tenha registrado o mesmo esquema.
-        marcador_atual = ""
-        comando_atual = ""
-        base_existe = False
-        comando_existe = False
-        try:
-            key_base = winreg.OpenKey(winreg.HKEY_CURRENT_USER, base_path, 0, winreg.KEY_READ)
-            base_existe = True
-            try:
-                marcador_atual = str(winreg.QueryValueEx(key_base, "")[0] or "")
-            except OSError:
-                marcador_atual = ""
-            try:
-                comando_atual = str(winreg.QueryValueEx(key_base, "URL Protocol")[0] or "")
-            except OSError:
-                comando_atual = ""
-        except FileNotFoundError:
-            key_base = None
-        finally:
-            if key_base is not None:
-                winreg.CloseKey(key_base)
-                key_base = None
-
-        try:
-            key_command = winreg.OpenKey(winreg.HKEY_CURRENT_USER, command_path, 0, winreg.KEY_READ)
-            comando_existe = True
-            try:
-                comando_atual = str(winreg.QueryValueEx(key_command, "")[0] or "")
-            except OSError:
-                comando_atual = ""
-        except FileNotFoundError:
-            key_command = None
-        finally:
-            if key_command is not None:
-                winreg.CloseKey(key_command)
-                key_command = None
-
-        registro_ja_nosso = (
-            "AchaVagAI" in marcador_atual
-            or "\\AchaVagAI\\abrir_link_chrome.ps1".casefold() in comando_atual.casefold()
-        )
-        registro_existente = base_existe or comando_existe
-        if registro_existente and not registro_ja_nosso:
-            return False, "O protocolo achavagai já pertence a outro aplicativo; não foi alterado."
-
-        diretorio.mkdir(parents=True, exist_ok=True)
-        handler_path.write_text(_HANDLER_PROTOCOLO_PS1, encoding="utf-8-sig")
-
-        comando = (
-            f'"{powershell_exe}" -NoLogo -NoProfile -WindowStyle Hidden '
-            f'-ExecutionPolicy Bypass -File "{handler_path}" "%1"'
-        )
-        key_base = winreg.CreateKeyEx(
-            winreg.HKEY_CURRENT_USER, base_path, 0, winreg.KEY_SET_VALUE | winreg.KEY_READ
-        )
-        winreg.SetValueEx(
-            key_base, "", 0, winreg.REG_SZ,
-            "URL:AchaVagAI - abrir vagas no Google Chrome",
-        )
-        winreg.SetValueEx(key_base, "URL Protocol", 0, winreg.REG_SZ, "")
-        winreg.CloseKey(key_base)
-        key_base = None
-
-        key_command = winreg.CreateKeyEx(
-            winreg.HKEY_CURRENT_USER, command_path, 0, winreg.KEY_SET_VALUE | winreg.KEY_READ
-        )
-        winreg.SetValueEx(key_command, "", 0, winreg.REG_SZ, comando)
-        winreg.CloseKey(key_command)
-        key_command = None
-
-        # Confere os valores efetivamente gravados, antes de dizer que está ativo.
-        key_command = winreg.OpenKey(winreg.HKEY_CURRENT_USER, command_path, 0, winreg.KEY_READ)
-        comando_verificado = str(winreg.QueryValueEx(key_command, "")[0])
-        winreg.CloseKey(key_command)
-        key_command = None
-        if expected_command_fragment.casefold() not in comando_verificado.casefold() or '"%1"' not in comando_verificado:
-            return False, "O Windows não confirmou o registro completo do protocolo."
-
-        log_dir = diretorio
-        log_dir.mkdir(parents=True, exist_ok=True)
-        with (log_dir / "registro_protocolo.log").open("a", encoding="utf-8") as log:
-            from datetime import datetime
-            log.write(f"{datetime.now().isoformat(timespec='seconds')} Protocolo AchaVagAI registrado/atualizado automaticamente.\n")
-        return True, "Links do Excel configurados automaticamente para abrir no Chrome."
-    except Exception as erro:
-        return False, f"Falha ao registrar protocolo: {type(erro).__name__}: {erro}"
+        chave = winreg.OpenKey(winreg.HKEY_CURRENT_USER, caminho, 0, winreg.KEY_READ)
+        progid = str(winreg.QueryValueEx(chave, "ProgId")[0] or "")
+    except OSError:
+        progid = ""
     finally:
-        if key_command is not None:
+        if chave is not None:
             try:
-                winreg.CloseKey(key_command)
+                winreg.CloseKey(chave)
             except Exception:
                 pass
-        if key_base is not None:
-            try:
-                winreg.CloseKey(key_base)
-            except Exception:
-                pass
+
+    comando = ""
+    if progid:
+        chave = None
+        try:
+            comando_path = rf"{progid}\shell\open\command"
+            chave = winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, comando_path, 0, winreg.KEY_READ)
+            comando = str(winreg.QueryValueEx(chave, "")[0] or "")
+        except OSError:
+            comando = ""
+        finally:
+            if chave is not None:
+                try:
+                    winreg.CloseKey(chave)
+                except Exception:
+                    pass
+    return progid, comando
+
+
+def _identificar_navegador(progid: str, comando: str) -> str | None:
+    identificador = f"{progid} {comando}".casefold()
+    navegadores = (
+        ("chrome", "Google Chrome"),
+        ("msedge", "Microsoft Edge"),
+        ("firefox", "Mozilla Firefox"),
+        ("brave", "Brave"),
+        ("opera", "Opera"),
+        ("vivaldi", "Vivaldi"),
+    )
+    for marcador, nome in navegadores:
+        if marcador in identificador:
+            return nome
+    return None
 
 
 def obter_status_protocolo_windows() -> tuple[bool, str] | None:
-    """Devolve o resultado do registro automático feito na última exportação."""
+    """Verifica se HTTP e HTTPS estão associados ao Chrome no Windows.
+
+    O nome antigo da função é mantido para compatibilidade interna, mas não há
+    mais registro de protocolo personalizado. O XLSX usa somente hyperlinks HTTPS.
+    """
+    global _STATUS_PROTOCOLO_WINDOWS
+    if sys.platform != "win32":
+        _STATUS_PROTOCOLO_WINDOWS = None
+        return None
+
+    encontrados: dict[str, str | None] = {}
+    detalhes = []
+    for esquema in ("http", "https"):
+        progid, comando = _progid_e_comando_url_windows(esquema)
+        navegador = _identificar_navegador(progid, comando)
+        encontrados[esquema] = navegador
+        detalhes.append(f"{esquema.upper()}={navegador or progid or 'não identificado'}")
+
+    if encontrados.get("http") == "Google Chrome" and encontrados.get("https") == "Google Chrome":
+        _STATUS_PROTOCOLO_WINDOWS = (True, "HTTP e HTTPS estão associados ao Google Chrome.")
+    else:
+        resumo = "; ".join(detalhes)
+        _STATUS_PROTOCOLO_WINDOWS = (
+            False,
+            f"O navegador padrão ainda não é o Google Chrome para HTTP e HTTPS ({resumo}).",
+        )
     return _STATUS_PROTOCOLO_WINDOWS
+
+
+def abrir_configuracoes_default_apps_windows() -> bool:
+    """Abre as configurações oficiais para o usuário escolher o navegador padrão.
+
+    Windows protege a escolha HTTP/HTTPS com UserChoice; um aplicativo não pode
+    alterá-la silenciosamente de forma suportada. A escolha final é do usuário.
+    """
+    if sys.platform != "win32":
+        return False
+    iniciar = getattr(os, "startfile", None)
+    if not callable(iniciar):
+        return False
+    try:
+        iniciar("ms-settings:defaultapps")
+        return True
+    except OSError:
+        return False
 
 
 def _gerar_atalho_chrome(caminho_xlsx: Path, ranking: list[tuple]) -> tuple[Path, Path]:
@@ -430,8 +338,7 @@ def _gerar_atalho_chrome(caminho_xlsx: Path, ranking: list[tuple]) -> tuple[Path
     links = []
     vistos = set()
     for vaga, _nota, _motivo in ranking:
-        eh_jooble = str(getattr(vaga, "fonte", "")).casefold() == "jooble"
-        url = _url_http_valida(getattr(vaga, "link", ""), permitir_netvagas=eh_jooble)
+        url = _url_http_valida(getattr(vaga, "link", ""))
         if url and url not in vistos:
             links.append({"titulo": limpar_celula(getattr(vaga, "titulo", "Vaga"))[:120], "url": url})
             vistos.add(url)
@@ -497,12 +404,16 @@ function Write-CentralLog([string]$Mensagem) {
 function Mostrar-StatusLinksExcel {
     Write-Host ''
     Write-Host '  LINKS CLICÁVEIS DA PLANILHA' -ForegroundColor Cyan
-    Write-Host '  O AchaVagAI configura automaticamente a abertura no Chrome ao gerar o XLSX.' -ForegroundColor Green
-    Write-Host '  Você não precisa instalar nem ativar nada no menu.' -ForegroundColor Green
-    Write-Host '  Se o registro automático for bloqueado pelo Windows, os links ficam' -ForegroundColor Yellow
-    Write-Host '  como HTTPS convencionais e dependem do navegador padrão do sistema.' -ForegroundColor DarkGray
-    Write-Host '  Para conferir/ajustar: Configurações > Aplicativos > Aplicativos padrão' -ForegroundColor White
-    Write-Host '  e associe HTTP e HTTPS ao Google Chrome.' -ForegroundColor Gray
+    Write-Host '  Os links são HTTPS convencionais, aceitos diretamente pelo Excel.' -ForegroundColor Green
+    Write-Host '  Ao clicar, o Excel usa o navegador padrão configurado no Windows.' -ForegroundColor White
+    Write-Host '  Para abrir no Chrome, associe HTTP e HTTPS ao Google Chrome.' -ForegroundColor Yellow
+    Write-Host '  Caminho: Configurações > Aplicativos > Aplicativos padrão > Google Chrome.' -ForegroundColor Gray
+    $abrirConfig = Read-Host '  Deseja abrir agora as Configurações de aplicativos padrão? (S/N)'
+    if ($abrirConfig -match '^(s|sim)$') {
+        try { Start-Process 'ms-settings:defaultapps' -ErrorAction Stop } catch {
+            Write-Host 'Não foi possível abrir as Configurações automaticamente.' -ForegroundColor Yellow
+        }
+    }
     Read-Host '  Pressione Enter para voltar ao menu'
 }
 
@@ -977,7 +888,7 @@ def montar_planilha(
         for vaga, _pontuacao, mensagem in mensagens:
             ws2.append([_texto_seguro_excel(getattr(vaga, "titulo", "")), "", _texto_seguro_excel(mensagem)])
             linha = ws2.max_row
-            _colocar_link(ws2.cell(row=linha, column=2), getattr(vaga, "link", ""), permitir_netvagas=str(getattr(vaga, "fonte", "")).casefold() == "jooble")
+            _colocar_link(ws2.cell(row=linha, column=2), getattr(vaga, "link", ""))
             ws2.cell(row=linha, column=3).alignment = Alignment(wrap_text=True, vertical="top")
         ws2.column_dimensions["A"].width = 45
         ws2.column_dimensions["B"].width = 62
@@ -997,7 +908,7 @@ def _preencher_aba_em_worksheet(
         )
         ws.append(valores)
         linha = ws.max_row
-        _colocar_link(ws.cell(row=linha, column=9), link, permitir_netvagas=str(getattr(item[0], "fonte", "")).casefold() == "jooble")
+        _colocar_link(ws.cell(row=linha, column=9), link)
         nota = ws.cell(row=linha, column=1)
         nota.alignment = Alignment(horizontal="center", vertical="center")
         nota.fill = _VERDE if item[1] >= 80 else (_AMARELO if item[1] >= 50 else _VERMELHO)
@@ -1017,39 +928,19 @@ def _preencher_aba_em_worksheet(
 
 
 def _preparar_links_excel_windows(ranking: list, mensagens: list) -> None:
-    """Configura automaticamente hyperlinks clicáveis no Windows.
-
-    Registra achavagai:// no HKCU durante a geração do XLSX. Assim, o usuário
-    não precisa abrir a Central nem escolher uma opção de instalação. Se o
-    registro não puder ser feito, usa hyperlinks HTTPS convencionais.
-    """
-    global _PROTOCOLO_WINDOWS_ATIVO, _STATUS_PROTOCOLO_WINDOWS
+    """Verifica o navegador padrão quando a planilha contém links externos."""
+    global _STATUS_PROTOCOLO_WINDOWS
     if sys.platform != "win32":
-        _PROTOCOLO_WINDOWS_ATIVO = True
         _STATUS_PROTOCOLO_WINDOWS = None
         return
-
-    tem_link = False
-    for vaga, *_ in ranking:
-        permitir_netvagas = str(getattr(vaga, "fonte", "")).casefold() == "jooble"
-        if _url_http_valida(getattr(vaga, "link", ""), permitir_netvagas=permitir_netvagas):
-            tem_link = True
-            break
-    if not tem_link:
-        for vaga, *_ in mensagens:
-            permitir_netvagas = str(getattr(vaga, "fonte", "")).casefold() == "jooble"
-            if _url_http_valida(getattr(vaga, "link", ""), permitir_netvagas=permitir_netvagas):
-                tem_link = True
-                break
-
-    if not tem_link:
-        _PROTOCOLO_WINDOWS_ATIVO = False
-        _STATUS_PROTOCOLO_WINDOWS = None
-        return
-
-    ativo, mensagem = _registrar_protocolo_windows()
-    _PROTOCOLO_WINDOWS_ATIVO = ativo
-    _STATUS_PROTOCOLO_WINDOWS = (ativo, mensagem)
+    tem_link = any(
+        _url_http_valida(getattr(item[0], "link", ""))
+        for item in ranking
+    ) or any(
+        _url_http_valida(getattr(item[0], "link", ""))
+        for item in mensagens
+    )
+    _STATUS_PROTOCOLO_WINDOWS = obter_status_protocolo_windows() if tem_link else None
 
 
 def salvar_excel(

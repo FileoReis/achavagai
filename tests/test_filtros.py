@@ -180,7 +180,7 @@ def test_remover_duplicadas_descarta_dominios_bloqueados(vaga):
     assert resultado[0].link == "https://empresa.example/vaga/2"
 
 
-def test_remover_duplicadas_permite_netvagas_quando_fonte_e_jooble(vaga):
+def test_remover_duplicadas_bloqueia_netvagas_mesmo_quando_fonte_e_jooble(vaga):
     item = vaga(
         titulo="Técnico de Informática",
         empresa="Empresa",
@@ -188,6 +188,4 @@ def test_remover_duplicadas_permite_netvagas_quando_fonte_e_jooble(vaga):
         fonte="Jooble",
         link="https://netvagas.com.br/vaga/jooble-1",
     )
-    resultado = filtros.remover_duplicadas([item])
-    assert len(resultado) == 1
-    assert resultado[0].link == item.link
+    assert filtros.remover_duplicadas([item]) == []

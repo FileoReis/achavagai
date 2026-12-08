@@ -63,7 +63,7 @@ Fontes configuradas no projeto:
 - Gupy, por endpoint JSON utilizado pelo portal público de busca. **Integração experimental**: esse endpoint público não é a API corporativa oficialmente documentada e pode mudar sem aviso.
 - Jooble, por API. Precisa de uma chave própria em `JOOBLE_API_KEY` no `.env`.
   A coleta usa paginação (30 por página, até 3 páginas por termo por padrão). O plano gratuito documenta 100 chamadas por dia por chave; ajuste `JOOBLE_MAX_PAGINAS_POR_TERMO` em `config.py` com cuidado.
-- Portais regionais: RioVagas, Rio Emprega, Rio Empregos e VagasRio. NetVagas não é consultado diretamente como fonte de busca. Por solicitação posterior do usuário, resultados originados da API Jooble são preservados mesmo quando o parceiro/destino externo informado é NetVagas; portanto, um link da Jooble pode encaminhar a esse portal. No VagasRio, se a busca nativa do WordPress vier vazia, o programa tenta uma vez o endpoint público padrão `/wp-json/wp/v2/posts`; se estiver desativado ou bloqueado, registra o status e continua com as demais fontes.
+- Portais regionais: RioVagas, Rio Emprega, Rio Empregos e VagasRio. NetVagas é excluído de todas as fontes, inclusive quando a Jooble o informa como publisher/source ou quando um link `/away/` redireciona para esse domínio. Redirecionamentos `/away/` cujo destino não possa ser verificado também são descartados. No VagasRio, se a busca nativa do WordPress vier vazia, o programa tenta uma vez o endpoint público padrão `/wp-json/wp/v2/posts`; se estiver desativado ou bloqueado, registra o status e continua com as demais fontes.
 
 Indeed e LinkedIn ficam **desativados por padrão**. O terminal mostra um link separado para cada cargo pesquisado, evitando uma busca ampla que misture termos. Essas consultas manuais não entram automaticamente no ranking ou na planilha. Só habilite coleta automatizada se tiver autorização expressa aplicável; não há tentativa de contornar CAPTCHA, login ou controles anti-bot.
 
@@ -131,7 +131,7 @@ A planilha organiza os resultados em abas:
 - `Como abrir links`: explica a configuração automática dos hyperlinks para abrir no Chrome no Windows.
 - `Mensagens de Candidatura`: criada quando `--com-mensagens` é utilizado.
 
-A coluna `Link` continua exibindo a URL HTTPS original e copiável. Como o Windows deste ambiente estava encaminhando hyperlinks HTTPS para o aplicativo errado, o destino interno clicável usa `achavagai://`. **O AchaVagAI registra esse protocolo automaticamente ao gerar o XLSX**, somente para a conta atual (`HKCU\Software\Classes\achavagai`), sem administrador e sem exigir qualquer opção manual no `.bat`. Depois da pesquisa, basta abrir a planilha e clicar nos links. O handler local chama diretamente o Chrome e valida que o destino seja HTTP/HTTPS. Se o Windows já tiver atribuído `achavagai://` a outro aplicativo, o AchaVagAI não sobrescreve o registro: nesse caso usa hyperlinks HTTPS convencionais e informa que o navegador padrão do Windows precisa ser corrigido.
+A coluna `Link` contém hyperlinks HTTPS nativos e convencionais — o formato aceito pelo Excel. **O destino clicável é exatamente a URL HTTPS exibida na célula.** O Excel encaminha esses links ao navegador padrão do Windows. Para abrir no Google Chrome, o Windows precisa ter o Chrome definido como aplicativo padrão para HTTP e HTTPS. O AchaVagAI verifica essa associação ao gerar a planilha; se não estiver configurada, abre automaticamente as Configurações de Aplicativos Padrão em uma execução interativa e orienta você a selecionar o Chrome. O Windows exige que essa escolha seja confirmada pelo usuário; nenhum programa pode alterá-la silenciosamente de forma suportada. Não usamos mais o protocolo personalizado `achavagai://`, porque o Excel o bloqueia e só aceita HTTP, HTTPS e mailto.
 
 Ao lado de cada planilha é criado `abrir_links_chrome_<nome-da-planilha>.bat` e um arquivo `.ps1` correspondente. Ao terminar uma busca interativa, o próprio AchaVagAI mostra a pasta onde os resultados foram salvos e oferece `B` + Enter para abrir a Central imediatamente. Também é possível dar dois cliques no `.bat` depois. A central colorida oferece:
 
@@ -139,10 +139,10 @@ Ao lado de cada planilha é criado `abrir_links_chrome_<nome-da-planilha>.bat` e
 2. **Abrir a planilha Excel (.xlsx)** — tenta automação COM, executável do Excel, LibreOffice, WPS e, como último recurso, o seletor de aplicativos do Windows.
 3. **Abrir a plataforma interativa de carreira** — inicia o painel local com SQLite e consultor IA.
 4. **Abrir a pasta desta pesquisa** — mostra a pasta com Excel, HTML e atalhos.
-5. **Ajuda: links e diagnóstico** — explica a configuração automática dos hyperlinks e como conferir os aplicativos padrão do Windows.
+5. **Ajuda: links e diagnóstico** — explica que o Excel usa hyperlinks HTTPS nativos e como definir o Chrome como navegador padrão.
 0. **Sair**.
 
-O `.bat` inicia o menu e o `.ps1` contém a lógica de abertura. Mantenha os dois arquivos juntos, na mesma pasta da planilha e do HTML. O atalho chama diretamente o `chrome.exe` para vagas e painel, sem depender da associação HTTP/HTTPS do Windows. A opção 2 tenta abrir a planilha via automação COM do Excel, executável do Excel, LibreOffice e WPS; se nenhum for detectado, abre o seletor de aplicativos do Windows. Falhas são registradas em `AchaVagAI_Central.log`. Se o Chrome não for encontrado automaticamente, o menu permite informar o caminho completo do `chrome.exe`. Cada escolha abre somente o destino selecionado; nenhuma vaga é aberta automaticamente.
+O `.bat` inicia o menu e o `.ps1` contém a lógica de abertura. Mantenha os dois arquivos juntos, na mesma pasta da planilha e do HTML. A opção 1 chama diretamente o `chrome.exe` para abrir uma vaga escolhida; a opção 2 tenta abrir a planilha via automação COM do Excel, executável do Excel, LibreOffice e WPS. Hyperlinks clicados dentro do Excel são HTTPS nativos e usam o navegador padrão do Windows. Se o Chrome não estiver definido como padrão para HTTP e HTTPS, o AchaVagAI abre as Configurações de Aplicativos Padrão ao concluir uma execução interativa, para que você confirme essa escolha uma vez. Falhas ao abrir a planilha são registradas em `AchaVagAI_Central.log`. Cada escolha abre somente o destino selecionado; nenhuma vaga é aberta automaticamente.
 
 O histórico local permite marcar vagas novas e reaproveitar avaliações anteriores. Apague `.achavagai_historico.json` ou use `--sem-cache` para refazer avaliações.
 
@@ -212,5 +212,14 @@ Consulte `MUDANCAS_2026-11-28_PLATAFORMA.md` para abrir o dashboard interativo p
 ## Correções de abertura no Windows e exclusão do NetVagas (02/12/2026)
 
 - A opção **2 – Abrir a planilha Excel** tenta Excel por COM e executável, LibreOffice e WPS; se nenhum aplicativo conhecido abrir o arquivo, apresenta o seletor de aplicativos do Windows. As etapas e falhas ficam em `AchaVagAI_Central.log`.
-- Se os links HTTPS clicados dentro do Excel abrirem a pasta Documentos, gere novamente a planilha com esta versão e ative a opção **6** da Central. A opção **7** testa o protocolo personalizado com `example.com`. A opção **1** continua sendo uma alternativa direta para abrir uma vaga no Chrome.
-- NetVagas permanece fora da busca direta. Por solicitação posterior, os links recebidos pela Jooble são preservados mesmo quando o parceiro/destino final é NetVagas; confira o destino antes de se candidatar.
+- Links dentro do Excel são hyperlinks HTTPS nativos. O Excel não aceita o protocolo personalizado `achavagai://`; por isso não usamos mais esse esquema. Se o Windows encaminhar HTTPS para Documentos ou outro aplicativo incorreto, defina o Google Chrome como aplicativo padrão para HTTP e HTTPS em Configurações > Aplicativos > Aplicativos padrão. O AchaVagAI verifica isso e abre essa tela automaticamente ao finalizar uma busca interativa, quando necessário. A opção **1** da Central continua sendo uma alternativa direta para abrir uma vaga no Chrome.
+- NetVagas permanece excluído da busca e dos resultados, inclusive quando a origem é Jooble. O coletor verifica o campo `source`/`publisher`, bloqueia URLs diretas e inspeciona redirecionamentos `/away/`; destinos não verificáveis são descartados.
+
+
+## 08/12/2026 — Exclusão integral do NetVagas, inclusive via Jooble
+
+- Revertida a exceção que preservava resultados da Jooble com `source`/`publisher` NetVagas.
+- O coletor Jooble descarta anúncios cujo publisher/source ou destino informado contém NetVagas, inclusive quando o link visível é `/desc/`.
+- Links Jooble `/away/` são resolvidos antes de entrar no resultado; destinos NetVagas e destinos que não possam ser verificados são descartados. Destinos externos seguros continuam aceitos.
+- A deduplicação e a exportação XLSX/HTML/Central `.bat` não têm mais exceção para vagas cuja fonte seja Jooble.
+- A busca direta no NetVagas permanece desativada.

@@ -61,7 +61,7 @@ import config
 import descricoes
 import ia
 from config import NOTA_MINIMA_PADRAO, SITES_ATIVOS, UF_ALVO
-from exportar import salvar_excel, obter_status_protocolo_windows
+from exportar import salvar_excel, obter_status_protocolo_windows, abrir_configuracoes_default_apps_windows
 from classificacao import classificar_vaga
 from filtros import (
     dividir_palavras_chave,
@@ -164,9 +164,20 @@ def _mostrar_central_resultados(salvo: Path, html_salvo: Path | None, args) -> N
     if status_links is not None:
         ativo, mensagem = status_links
         if ativo:
-            console.print("[bold green]Links da planilha configurados automaticamente: clique normalmente nas URLs dentro do Excel. Nenhuma opção extra é necessária.[/bold green]")
+            console.print("[bold green]Links gravados como HTTPS nativo do Excel. Google Chrome confirmado como padrão para HTTP e HTTPS: basta clicar na URL.[/bold green]")
         else:
-            console.print(f"[bold yellow]Não foi possível configurar a abertura automática no Chrome: {escape(mensagem)}. A planilha mantém hyperlinks HTTPS convencionais; confira o navegador padrão do Windows.[/bold yellow]")
+            console.print(
+                f"[bold yellow]A planilha contém links HTTPS nativos, aceitos pelo Excel. Porém, o Windows ainda não está associado ao Google Chrome: {escape(mensagem)}[/bold yellow]"
+            )
+            if not getattr(args, "sim", False) and getattr(sys.stdin, "isatty", lambda: False)():
+                if abrir_configuracoes_default_apps_windows():
+                    console.print(
+                        "[bold cyan]Abri as Configurações de aplicativos padrão. Selecione Google Chrome e defina-o para HTTP e HTTPS. Essa escolha é feita uma única vez pelo Windows.[/bold cyan]"
+                    )
+                else:
+                    console.print("[yellow]Abra Configurações > Aplicativos > Aplicativos padrão e associe HTTP e HTTPS ao Google Chrome.[/yellow]")
+            else:
+                console.print("[dim]Para corrigir: Configurações do Windows > Aplicativos > Aplicativos padrão > Google Chrome; defina HTTP e HTTPS para o Chrome.[/dim]")
     if html_salvo:
         console.print(f"[dim]Painel: {escape(Path(html_salvo).name)}[/dim]")
     if not atalho_bat.is_file():
@@ -499,6 +510,15 @@ def _relatar_fonte(resultado: dict, varios_termos: bool) -> None:
             estado_fonte = obter_diagnostico(resultado["nome"])
             if estado_fonte.get("status") == "parcial":
                 console.print(f"    [yellow]Consulta parcial:[/yellow] [dim]{escape(estado_fonte.get('detalhe', 'uma ou mais páginas/termos falharam')[:240])}[/dim]")
+            if resultado["nome"] == "Jooble":
+                estrategia = str(estado_fonte.get("estrategia", "") or "")
+                import re as _re
+                removidos = _re.search(r"(\d+) anúncio\(s\) do NetVagas removido\(s\)", estrategia, _re.IGNORECASE)
+                away_incerto = _re.search(r"(\d+) redirecionamento\(s\) /away sem destino verificável removido\(s\)", estrategia, _re.IGNORECASE)
+                if removidos:
+                    console.print(f"    [dim]{removidos.group(1)} anúncio(s) encaminhado(s) ao NetVagas foram excluídos.[/dim]")
+                if away_incerto:
+                    console.print(f"    [dim]{away_incerto.group(1)} link(s) /away sem destino verificável foram excluídos.[/dim]")
         qualidade = resultado.get("qualidade", {})
         ausentes = [f"{rotulo}: {quantidade}" for rotulo, quantidade in qualidade.items() if quantidade]
         if ausentes:

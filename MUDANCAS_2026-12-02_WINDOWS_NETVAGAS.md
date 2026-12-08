@@ -1,3 +1,5 @@
+> **Nota: este arquivo registra a implementação anterior do bloqueio; consulte também MUDANCAS_2026-12-08_NETVAGAS_EXCLUIDO.md para a regra atualmente vigente.**
+
 # Correções Windows e bloqueio de destino NetVagas
 
 ## Abertura da planilha pelo menu BAT

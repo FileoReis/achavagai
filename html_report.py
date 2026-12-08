@@ -15,6 +15,7 @@ from exportar import selecionar_vagas_aba_principal
 from filtros import idade_em_dias
 from matcher import MOTIVO_SEM_IA
 from geografia import coordenada, distancia_km, faixa_distancia
+from politica_links import dominio_bloqueado
 
 ROTULOS_CATEGORIA = {
     "Pesquisa direta": "Cargo pesquisado",
@@ -37,7 +38,7 @@ def _url_segura(valor: str) -> str:
         return ""
     if partes.scheme.lower() not in {"http", "https"} or not partes.netloc:
         return ""
-    if partes.username or partes.password:
+    if partes.username or partes.password or dominio_bloqueado(texto):
         return ""
     return texto
 

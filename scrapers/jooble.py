@@ -1,51 +1,177 @@
 """Consulta paginada à Jooble REST API brasileira.
 
-A API usa uma chave por país e o plano gratuito documenta 100 requisições/dia
-por chave. Por isso a paginação tem limite explícito e configurável.
+O coletor exclui anúncios cuja origem ou destino externo seja NetVagas,
+mesmo quando a API entrega primeiro uma URL intermediária da Jooble.
 """
 from __future__ import annotations
 
+import html
 import os
-from urllib.parse import urlsplit
+import re
+from urllib.parse import urljoin, urlsplit
 
 import requests
 
 from .base import Vaga
 from .diagnostico import registrar_http, registrar_parser, registrar_schema_inesperado
 from filtros import normalizar_link
+from politica_links import dominio_bloqueado
 
 URL_BASE = "https://br.jooble.org/api/"
 URL_DIAGNOSTICO = "https://br.jooble.org/api/[CHAVE OCULTA]"
 _DOMINIO_JOOBLE = "jooble.org"
+_CACHE_DESTINOS: dict[str, tuple[bool, str, str]] = {}
 
 
-def _validar_link_jooble(link: str, sessao=None) -> tuple[bool, str, str]:
-    """Valida a URL devolvida pela API sem bloquear redirecionamentos da Jooble.
+def _hostname(url: str) -> str:
+    try:
+        return (urlsplit(str(url or "")).hostname or "").rstrip(".").casefold()
+    except ValueError:
+        return ""
 
-    A pedido do usuário, resultados da Jooble são preservados mesmo quando o
-    editor/anunciante externo é o NetVagas. A busca direta no NetVagas continua
-    desativada; esta exceção vale apenas para itens recebidos da API Jooble.
 
-    Não segue /away durante a coleta: mantém o link original da Jooble para
-    que o usuário decida se deseja abrir o destino final. Apenas HTTP/HTTPS,
-    host presente e ausência de credenciais embutidas são aceitos.
-    ``sessao`` é mantido na assinatura por compatibilidade com chamadas/tests.
+def _url_externa_jooble(url: str) -> bool:
+    host = _hostname(url)
+    return bool(host and (host == _DOMINIO_JOOBLE or host.endswith("." + _DOMINIO_JOOBLE)))
+
+
+def _destinos_no_html(texto: str, base_url: str) -> list[str]:
+    """Extrai alvos de redirecionamento; não considera links decorativos."""
+    corpo = html.unescape((texto or "")[:120_000])
+    candidatos: list[str] = []
+    padroes = [
+        r"(?is)(?:window\s*\.\s*)?(?:location(?:\s*\.\s*href)?|document\s*\.\s*location)\s*(?:=\s*|\.replace\s*\(\s*|\.assign\s*\(\s*)['\"]([^'\"]+)",
+        r"(?is)window\s*\.\s*open\s*\(\s*['\"]([^'\"]+)",
+        r"(?is)(?:redirectUrl|redirect_url|targetUrl|target_url|destinationUrl|destination_url)\s*[:=]\s*['\"]([^'\"]+)",
+        r"(?is)<meta[^>]+http-equiv\s*=\s*['\"]?refresh[^>]+content\s*=\s*['\"][^'\"]*url\s*=\s*([^'\">;]+)",
+    ]
+    for padrao in padroes:
+        for valor in re.findall(padrao, corpo):
+            valor = str(valor).strip().strip("\\\"'")
+            if valor:
+                candidatos.append(urljoin(base_url, valor))
+
+    try:
+        from bs4 import BeautifulSoup
+        soup = BeautifulSoup(corpo, "html.parser")
+        for tag in soup.find_all(["a", "form"]):
+            alvo = tag.get("href") or tag.get("action") or tag.get("data-href") or tag.get("data-url")
+            contexto = " ".join([
+                str(tag.get_text(" ", strip=True) or ""),
+                str(tag.get("class") or ""),
+                str(tag.get("id") or ""),
+                str(tag.get("aria-label") or ""),
+            ]).casefold()
+            if alvo and re.search(r"vaga|an[uú]ncio|oferta|candidat|continuar|redirecion|emprego|apply", contexto):
+                candidatos.append(urljoin(base_url, str(alvo)))
+    except Exception:
+        pass
+
+    unicos: list[str] = []
+    vistos: set[str] = set()
+    for candidato in candidatos:
+        try:
+            partes = urlsplit(candidato)
+        except ValueError:
+            continue
+        if partes.scheme.lower() not in {"http", "https"} or not partes.netloc:
+            continue
+        canonico = candidato.strip()
+        if canonico not in vistos:
+            vistos.add(canonico)
+            unicos.append(canonico)
+    return unicos
+
+
+def _validar_link_jooble(link: str, sessao: requests.Session) -> tuple[bool, str, str]:
+    """Valida links /away antes de exibi-los.
+
+    Destinos NetVagas são descartados. Se um /away não puder ser resolvido,
+    também é omitido para não oferecer um redirecionamento de destino incerto.
+    Retorna (permitido, link_a_usar, motivo).
     """
     original = str(link or "").strip()
     if not original:
         return False, "", "link ausente"
+    if dominio_bloqueado(original):
+        return False, "", "domínio bloqueado"
     try:
         partes = urlsplit(original)
-        host = partes.hostname
-        # Acessar .port também valida portas malformadas quando presentes.
         _ = partes.port
     except ValueError:
         return False, "", "URL inválida"
-    if partes.scheme.lower() not in {"http", "https"} or not partes.netloc or not host:
+    if partes.scheme.lower() not in {"http", "https"} or not partes.netloc or not partes.hostname:
         return False, "", "somente URLs HTTP/HTTPS com host são permitidas"
     if partes.username or partes.password:
         return False, "", "URL com credenciais embutidas não permitida"
-    return True, original, ""
+
+    host = _hostname(original)
+    eh_jooble = host == _DOMINIO_JOOBLE or host.endswith("." + _DOMINIO_JOOBLE)
+    eh_away = eh_jooble and partes.path.casefold().startswith("/away/")
+    if not eh_away:
+        return True, original, ""
+
+    cache_key = normalizar_link(original)
+    if cache_key in _CACHE_DESTINOS:
+        return _CACHE_DESTINOS[cache_key]
+
+    try:
+        resposta = sessao.get(original, timeout=(5, 9), allow_redirects=True, stream=True)
+        try:
+            urls_observadas = [
+                str(getattr(historico, "url", "") or "")
+                for historico in (getattr(resposta, "history", None) or [])
+            ]
+            url_final = str(getattr(resposta, "url", "") or original)
+            urls_observadas.append(url_final)
+            if any(dominio_bloqueado(observada) for observada in urls_observadas):
+                resultado = (False, "", "redirecionamento para domínio bloqueado")
+                _CACHE_DESTINOS[cache_key] = resultado
+                return resultado
+
+            status = int(getattr(resposta, "status_code", 0) or 0)
+            corpo = getattr(resposta, "text", "") or ""
+            # Inspeciona também o HTML da última etapa: alguns intermediários
+            # respondem 200 e só depois executam um redirecionamento JavaScript.
+            if "netvagas.com.br" in corpo.casefold():
+                resultado = (False, "", "destino NetVagas identificado no redirecionador")
+                _CACHE_DESTINOS[cache_key] = resultado
+                return resultado
+
+            candidatos = _destinos_no_html(corpo, url_final)
+            if any(dominio_bloqueado(candidato) for candidato in candidatos):
+                resultado = (False, "", "redirecionamento para domínio bloqueado")
+                _CACHE_DESTINOS[cache_key] = resultado
+                return resultado
+            destinos_externos = [c for c in candidatos if not _url_externa_jooble(c)]
+            if destinos_externos:
+                resultado = (True, destinos_externos[0], "")
+                _CACHE_DESTINOS[cache_key] = resultado
+                return resultado
+
+            # Se o servidor já redirecionou para um domínio externo seguro e
+            # não há outra camada de redirecionamento no HTML, usa a URL final.
+            if not _url_externa_jooble(url_final):
+                resultado = (True, url_final, "")
+                _CACHE_DESTINOS[cache_key] = resultado
+                return resultado
+
+            motivo = (
+                f"redirecionador indisponível (HTTP {status})"
+                if status >= 400 else
+                "destino externo do redirecionador não verificável"
+            )
+            resultado = (False, "", motivo)
+            _CACHE_DESTINOS[cache_key] = resultado
+            return resultado
+        finally:
+            fechar = getattr(resposta, "close", None)
+            if callable(fechar):
+                fechar()
+    except requests.RequestException as erro:
+        resultado = (False, "", f"não foi possível verificar redirecionamento ({erro.__class__.__name__})")
+        _CACHE_DESTINOS[cache_key] = resultado
+        return resultado
 
 
 def _chave_item(item: dict) -> str:
@@ -85,6 +211,8 @@ def buscar_vagas_jooble(
     vagas: list[Vaga] = []
     vistos: set[str] = set()
     total_informado: int | None = None
+    netvagas_descartadas = 0
+    redirecionamentos_nao_verificados = 0
     sessao = requests.Session()
     sessao.headers.update({
         "Accept": "application/json",
@@ -144,12 +272,32 @@ def buscar_vagas_jooble(
             link = str(item.get("link") or "").strip()
             if not titulo or not link:
                 continue
-            permitido, link_validado, _motivo_link = _validar_link_jooble(link, sessao)
-            if not permitido:
+
+            # A API Jooble documenta `source` como a fonte de publicação. O
+            # NetVagas pode aparecer como editor/destino mesmo quando o link
+            # visível começa em br.jooble.org/desc/.
+            campos_origem = " ".join(
+                str(item.get(campo) or "")
+                for campo in (
+                    "link", "url", "applyUrl", "apply_url", "redirectUrl",
+                    "redirect_url", "targetUrl", "target_url", "source",
+                    "publisher", "sourceName", "source_name", "sourceDomain",
+                    "source_domain", "publisherName", "publisher_name",
+                    "publisherUrl", "publisher_url",
+                )
+            ).casefold()
+            if "netvagas" in campos_origem:
+                netvagas_descartadas += 1
                 continue
-            # Não descartamos itens pela fonte/editora reportada pela Jooble.
-            # O usuário pediu para remover esse bloqueio e aceitar os links
-            # intermediários /desc e /away, inclusive quando levam ao NetVagas.
+
+            permitido, link_validado, motivo_link = _validar_link_jooble(link, sessao)
+            if not permitido:
+                if "netvagas" in motivo_link.casefold() or "domínio bloqueado" in motivo_link.casefold():
+                    netvagas_descartadas += 1
+                else:
+                    redirecionamentos_nao_verificados += 1
+                continue
+
             link = link_validado or link
             chave_item = _chave_item(item) or f"link:{link}"
             if chave_item in vistos:
@@ -175,10 +323,10 @@ def buscar_vagas_jooble(
         if total_informado is not None and pagina * tamanho_pagina >= total_informado:
             break
 
-    detalhes = (
-        f"API REST Jooble paginada (até {limite_paginas} página(s)); "
-        "links /desc e /away preservados como fornecidos pela API, "
-        "inclusive redirecionamentos para portais externos"
-    )
+    detalhes = f"API REST Jooble paginada (até {limite_paginas} página(s))"
+    if netvagas_descartadas:
+        detalhes += f"; {netvagas_descartadas} anúncio(s) do NetVagas removido(s)"
+    if redirecionamentos_nao_verificados:
+        detalhes += f"; {redirecionamentos_nao_verificados} redirecionamento(s) /away sem destino verificável removido(s)"
     registrar_parser(URL_DIAGNOSTICO, len(vagas), detalhes, fonte="Jooble")
     return vagas
