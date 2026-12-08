@@ -20,6 +20,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from dateutil import parser as dateparser
 
 from config import BAIRROS_RJ, CIDADES_RJ, UF_ALVO
+from politica_links import dominio_bloqueado
 
 # ---------------------------------------------------------------------------
 # Texto
@@ -487,7 +488,15 @@ def remover_duplicadas(vagas: list) -> list:
     por_chave: dict[tuple, object] = {}
     unicas = []
     for vaga in vagas:
-        link = normalizar_link(getattr(vaga, "link", "") or "")
+        link_original = getattr(vaga, "link", "") or ""
+        # NetVagas continua fora da busca direta. Exceção explícita: links
+        # retornados pela API Jooble são preservados a pedido do usuário,
+        # inclusive quando o destino externo reportado é NetVagas.
+        fonte = str(getattr(vaga, "fonte", "") or "").strip().casefold()
+        origem_jooble = fonte == "jooble"
+        if dominio_bloqueado(link_original) and not origem_jooble:
+            continue
+        link = normalizar_link(link_original)
         chave = chave_duplicata(vaga)
         existente = por_link.get(link) if link else None
         if existente is None and chave is not None:

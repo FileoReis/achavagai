@@ -274,15 +274,59 @@ def _contextos_de_linha(texto: str, padrao: re.Pattern) -> list[str]:
     return resultado
 
 
-def _comprova_experiencia_conducao(texto: str) -> bool:
-    """Exige menção ocupacional a condução, não apenas CNH ou logística."""
-    for trecho in _contextos_de_linha(texto, _TERMOS_CONDUCAO):
-        if re.search(r"\b(cnh|habilita[cç][aã]o|carteira)\b", trecho, re.I) and not _TERMOS_EXPERIENCIA.search(trecho):
+def _secao_profissional_da_linha(linhas: list[str], indice: int) -> str:
+    """Identifica a seção ativa, evitando que Objetivo/CNH contaminem o histórico."""
+    secao = ""
+    titulos_experiencia = re.compile(
+        r"^(experiencia profissional|historico profissional|trajetoria profissional|"
+        r"atuacao profissional|experiencia de trabalho|experiencias profissionais)\s*[:\-]?$", re.I
+    )
+    titulos_objetivo = re.compile(
+        r"^(objetivo(?: profissional)?|cargo pretendido|cargo desejado|area de interesse|pretensao profissional)\s*[:\-]?.*$", re.I
+    )
+    outros_titulos = re.compile(
+        r"^(formacao|formacao academica|escolaridade|cursos|certificacoes|habilidades|competencias|"
+        r"dados pessoais|contato|idiomas|resumo profissional)\s*[:\-]?$", re.I
+    )
+    for linha in linhas[:indice + 1]:
+        limpa = normalizar_texto(linha).strip()
+        if not limpa:
             continue
-        if _TERMOS_EXPERIENCIA.search(trecho) or re.search(r"\b(19|20)\d{2}\b", trecho):
+        if titulos_objetivo.match(limpa):
+            secao = "objetivo"
+        elif titulos_experiencia.match(limpa):
+            secao = "experiencia"
+        elif outros_titulos.match(limpa):
+            secao = "outra"
+    return secao
+
+
+def _comprova_experiencia_conducao(texto: str) -> bool:
+    """Exige cargo/atividade de condução em contexto profissional, não em objetivo ou CNH."""
+    linhas = [re.sub(r"\s+", " ", linha).strip() for linha in (texto or "").splitlines()]
+    for indice, linha in enumerate(linhas):
+        if not _TERMOS_CONDUCAO.search(linha):
+            continue
+        secao = _secao_profissional_da_linha(linhas, indice)
+        # Uma ocorrência na seção de objetivo não comprova emprego, mesmo que a
+        # palavra "experiência" apareça na linha vizinha ou em outro cabeçalho.
+        if secao == "objetivo" or _TERMOS_OBJETIVO.search(linha):
+            continue
+        contexto = " ".join(linhas[max(0, indice - 2):min(len(linhas), indice + 3)])
+        if re.search(r"\b(cnh|habilita[cç][aã]o|carteira)\b", linha, re.I) and not re.search(
+            r"\b(empresa|admitid\w*|contratad\w*|trabalh\w*|atu\w*|experi\w*)\b", linha, re.I
+        ):
+            continue
+        # Estar sob o título explícito de experiência profissional é uma evidência
+        # contextual suficiente para o nome do cargo. Fora dessa seção exigimos um
+        # vínculo explícito com empresa, período ou atividade profissional no mesmo bloco.
+        if secao == "experiencia":
             return True
-        # Um cargo isolado em seção de experiência profissional também conta.
-        if re.search(r"\b(experi[eê]ncia profissional|hist[oó]rico profissional|trajet[oó]ria profissional)\b", trecho, re.I):
+        if re.search(r"\b(empresa|empregador|contratad\w*|admitid\w*|trabalh\w* como|atu\w* como)\b", linha, re.I):
+            return True
+        if re.search(r"\b(19|20)\d{2}\b", contexto) and not _TERMOS_OBJETIVO.search(contexto):
+            return True
+        if re.search(r"\b(experiencia profissional|historico profissional|trajetoria profissional)\b", contexto, re.I) and secao != "objetivo":
             return True
     return False
 
@@ -295,8 +339,22 @@ def _declara_objetivo_conducao(texto: str) -> bool:
 
 
 def _comprova_experiencia_cpd(texto: str) -> bool:
-    for trecho in _contextos_de_linha(texto, _TERMOS_CPD):
-        if _TERMOS_EXPERIENCIA.search(trecho) or re.search(r"\b(19|20)\d{2}\b", trecho):
+    """Só reconhece CPD como experiência quando aparece em seção profissional ou vínculo explícito."""
+    linhas = [re.sub(r"\s+", " ", linha).strip() for linha in (texto or "").splitlines()]
+    for indice, linha in enumerate(linhas):
+        if not _TERMOS_CPD.search(linha):
+            continue
+        secao = _secao_profissional_da_linha(linhas, indice)
+        if secao == "objetivo" or _TERMOS_OBJETIVO.search(linha):
+            continue
+        contexto = " ".join(linhas[max(0, indice - 2):min(len(linhas), indice + 3)])
+        if secao == "experiencia":
+            return True
+        if re.search(r"\b(empresa|empregador|admitid\w*|contratad\w*|trabalh\w*|atu\w*)\b", linha, re.I):
+            return True
+        if re.search(r"\b(19|20)\d{2}\b", contexto) and not _TERMOS_OBJETIVO.search(contexto):
+            return True
+        if re.search(r"\b(experiencia profissional|historico profissional|trajetoria profissional)\b", contexto, re.I) and secao != "objetivo":
             return True
     return False
 

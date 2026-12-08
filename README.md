@@ -63,7 +63,7 @@ Fontes configuradas no projeto:
 - Gupy, por endpoint JSON utilizado pelo portal público de busca. **Integração experimental**: esse endpoint público não é a API corporativa oficialmente documentada e pode mudar sem aviso.
 - Jooble, por API. Precisa de uma chave própria em `JOOBLE_API_KEY` no `.env`.
   A coleta usa paginação (30 por página, até 3 páginas por termo por padrão). O plano gratuito documenta 100 chamadas por dia por chave; ajuste `JOOBLE_MAX_PAGINAS_POR_TERMO` em `config.py` com cuidado.
-- Portais regionais: RioVagas, Rio Emprega, Rio Empregos e VagasRio. No VagasRio, se a busca nativa do WordPress vier vazia, o programa tenta uma vez o endpoint público padrão `/wp-json/wp/v2/posts`; se estiver desativado ou bloqueado, registra o status e continua com as demais fontes.
+- Portais regionais: RioVagas, Rio Emprega, Rio Empregos e VagasRio. NetVagas não é consultado diretamente como fonte de busca. Por solicitação posterior do usuário, resultados originados da API Jooble são preservados mesmo quando o parceiro/destino externo informado é NetVagas; portanto, um link da Jooble pode encaminhar a esse portal. No VagasRio, se a busca nativa do WordPress vier vazia, o programa tenta uma vez o endpoint público padrão `/wp-json/wp/v2/posts`; se estiver desativado ou bloqueado, registra o status e continua com as demais fontes.
 
 Indeed e LinkedIn ficam **desativados por padrão**. O terminal mostra um link separado para cada cargo pesquisado, evitando uma busca ampla que misture termos. Essas consultas manuais não entram automaticamente no ranking ou na planilha. Só habilite coleta automatizada se tiver autorização expressa aplicável; não há tentativa de contornar CAPTCHA, login ou controles anti-bot.
 
@@ -102,6 +102,18 @@ A análise por IA não deve ser tratada como garantia de contratação ou de exa
 
 Durante a coleta, o terminal também mostra um resumo de completude dos cartões de cada fonte (campos sem título, empresa, local, data, link ou descrição). Esse indicador ajuda a comparar a qualidade dos dados recebidos sem descartar automaticamente anúncios que podem ser enriquecidos depois pela página completa.
 
+## 5. Consultor de carreira baseado em evidências
+
+O painel local oferece um consultor por vaga. A pontuação, decisão, confiança e matriz de requisitos são calculadas no Python com base no perfil estruturado; a IA pode enriquecer explicações, mas não controla a nota nem pode marcar como atendido um requisito incompatível.
+
+- CNH e outras exigências obrigatórias são comparadas por regra local. Inferências por tipo de veículo são identificadas como prováveis e devem ser confirmadas no anúncio.
+- Logística, CNH e distribuição não são tratadas automaticamente como experiência profissional dirigindo.
+- Conhecimento genérico de informática não comprova experiência específica em CPD.
+- Objetivo profissional não é confundido com histórico de emprego. Formação não é contada como experiência.
+- Evidências citadas pela IA precisam corresponder a trechos literais do currículo estruturado.
+
+A análise é uma ferramenta de apoio, não uma garantia de contratação. Confira sempre o anúncio original e confirme com a empresa os requisitos ambíguos.
+
 ## 6. Pasta de resultados, planilha Excel e painel HTML
 
 O programa remove duplicatas, verifica datas e requisitos, classifica as vagas e cria, por padrão, a pasta `Resultados_AchaVAGAI` na raiz do projeto. Cada execução salva nela os quatro arquivos da pesquisa: `.xlsx`, `.html`, `.bat` e `.ps1`. Isso mantém os resultados separados do código-fonte e evita espalhar arquivos na pasta principal.
@@ -116,20 +128,21 @@ A planilha organiza os resultados em abas:
 - `Alternativas`: oportunidades que podem ser consideradas, mas não têm correspondência direta ou familiar forte.
 - `Data não confirmada`: anúncios sem data de publicação interpretável; não são misturados às publicações datadas.
 - `Todas as vagas`: **todo o universo que passou pelos filtros obrigatórios**, inclusive vagas fora do limite de análise individual do Gemini e vagas abaixo da nota mínima. A coluna `Base da pontuação` diferencia notas de IA/cache de similaridade local TF-IDF; notas locais não são comparáveis às notas de IA.
-- `Como abrir links`: instruções para corrigir a associação HTTP/HTTPS do Windows.
+- `Como abrir links`: explica a configuração automática dos hyperlinks para abrir no Chrome no Windows.
 - `Mensagens de Candidatura`: criada quando `--com-mensagens` é utilizado.
 
-Os links da coluna `Link` continuam sendo hyperlinks externos HTTPS normais no XLSX. A planilha não consegue definir qual aplicativo o Windows usa para abrir HTTP/HTTPS. Se clicar no link abrir o Explorador/Documentos, configure Google Chrome como aplicativo padrão para os protocolos HTTP e HTTPS em Configurações do Windows > Aplicativos > Aplicativos padrão.
+A coluna `Link` continua exibindo a URL HTTPS original e copiável. Como o Windows deste ambiente estava encaminhando hyperlinks HTTPS para o aplicativo errado, o destino interno clicável usa `achavagai://`. **O AchaVagAI registra esse protocolo automaticamente ao gerar o XLSX**, somente para a conta atual (`HKCU\Software\Classes\achavagai`), sem administrador e sem exigir qualquer opção manual no `.bat`. Depois da pesquisa, basta abrir a planilha e clicar nos links. O handler local chama diretamente o Chrome e valida que o destino seja HTTP/HTTPS. Se o Windows já tiver atribuído `achavagai://` a outro aplicativo, o AchaVagAI não sobrescreve o registro: nesse caso usa hyperlinks HTTPS convencionais e informa que o navegador padrão do Windows precisa ser corrigido.
 
 Ao lado de cada planilha é criado `abrir_links_chrome_<nome-da-planilha>.bat` e um arquivo `.ps1` correspondente. Ao terminar uma busca interativa, o próprio AchaVagAI mostra a pasta onde os resultados foram salvos e oferece `B` + Enter para abrir a Central imediatamente. Também é possível dar dois cliques no `.bat` depois. A central colorida oferece:
 
 1. **Abrir uma vaga pelo número** — mostra a lista numerada e abre somente a vaga escolhida no Chrome.
-2. **Abrir a planilha Excel (.xlsx)** — abre o arquivo no Excel ou no aplicativo padrão do Windows.
-3. **Abrir o painel visual no navegador (.html)** — abre o painel da mesma pesquisa em uma nova janela do Chrome.
+2. **Abrir a planilha Excel (.xlsx)** — tenta automação COM, executável do Excel, LibreOffice, WPS e, como último recurso, o seletor de aplicativos do Windows.
+3. **Abrir a plataforma interativa de carreira** — inicia o painel local com SQLite e consultor IA.
 4. **Abrir a pasta desta pesquisa** — mostra a pasta com Excel, HTML e atalhos.
+5. **Ajuda: links e diagnóstico** — explica a configuração automática dos hyperlinks e como conferir os aplicativos padrão do Windows.
 0. **Sair**.
 
-O `.bat` inicia o menu e o `.ps1` contém a lógica de abertura. Mantenha os dois arquivos juntos, na mesma pasta da planilha e do HTML. O atalho chama diretamente o `chrome.exe` para vagas e painel, sem depender da associação HTTP/HTTPS do Windows. Para a planilha, usa o aplicativo padrão associado a `.xlsx` (normalmente Excel). Se o Chrome não for encontrado automaticamente, o menu permite informar o caminho completo do `chrome.exe`. Cada escolha abre somente o destino selecionado; nenhuma vaga é aberta automaticamente.
+O `.bat` inicia o menu e o `.ps1` contém a lógica de abertura. Mantenha os dois arquivos juntos, na mesma pasta da planilha e do HTML. O atalho chama diretamente o `chrome.exe` para vagas e painel, sem depender da associação HTTP/HTTPS do Windows. A opção 2 tenta abrir a planilha via automação COM do Excel, executável do Excel, LibreOffice e WPS; se nenhum for detectado, abre o seletor de aplicativos do Windows. Falhas são registradas em `AchaVagAI_Central.log`. Se o Chrome não for encontrado automaticamente, o menu permite informar o caminho completo do `chrome.exe`. Cada escolha abre somente o destino selecionado; nenhuma vaga é aberta automaticamente.
 
 O histórico local permite marcar vagas novas e reaproveitar avaliações anteriores. Apague `.achavagai_historico.json` ou use `--sem-cache` para refazer avaliações.
 
@@ -162,7 +175,7 @@ Execute localmente:
 python -m pytest -q
 ```
 
-A suíte atual contém **573 testes automatizados**, executados sem acessar os sites nem consumir chaves de IA. Os testes simulam respostas HTML/JSON, erros HTTP, respostas Gemini e geração do Excel. Eles validam a lógica, mas não substituem uma verificação ao vivo dos portais nem garantem disponibilidade externa.
+A suíte atual contém **595 testes automatizados**, executados sem acessar os sites nem consumir chaves de IA. Os testes simulam respostas HTML/JSON, erros HTTP, respostas Gemini e geração do Excel. Eles validam a lógica, mas não substituem uma verificação ao vivo dos portais nem garantem disponibilidade externa.
 
 ## 9. Estrutura
 
@@ -195,3 +208,9 @@ O atalho `.bat` chama o `.ps1` correspondente. O menu agora lê um objeto JSON p
 ## Plataforma pessoal de carreira (SQLite + consultor + geografia)
 
 Consulte `MUDANCAS_2026-11-28_PLATAFORMA.md` para abrir o dashboard interativo pela Central de Resultados, manter o acompanhamento em SQLite, filtrar por modalidade/salário/distância, clicar nos municípios do mapa, consultar o histórico de pesquisas e usar o consultor de requisitos. O servidor usa apenas `127.0.0.1`; o consultor IA só envia dados profissionais minimizados e descrição da vaga quando acionado.
+
+## Correções de abertura no Windows e exclusão do NetVagas (02/12/2026)
+
+- A opção **2 – Abrir a planilha Excel** tenta Excel por COM e executável, LibreOffice e WPS; se nenhum aplicativo conhecido abrir o arquivo, apresenta o seletor de aplicativos do Windows. As etapas e falhas ficam em `AchaVagAI_Central.log`.
+- Se os links HTTPS clicados dentro do Excel abrirem a pasta Documentos, gere novamente a planilha com esta versão e ative a opção **6** da Central. A opção **7** testa o protocolo personalizado com `example.com`. A opção **1** continua sendo uma alternativa direta para abrir uma vaga no Chrome.
+- NetVagas permanece fora da busca direta. Por solicitação posterior, os links recebidos pela Jooble são preservados mesmo quando o parceiro/destino final é NetVagas; confira o destino antes de se candidatar.

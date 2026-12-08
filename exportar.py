@@ -1,14 +1,16 @@
 """Exporta oportunidades para Excel e cria uma Central de Resultados (.BAT/.PS1).
 
-Os hyperlinks do XLSX são relações externas HTTPS normais. Se o Windows estiver
-com o protocolo HTTP/HTTPS associado incorretamente, o .BAT/.PS1 auxiliar abre o
-endereço diretamente no executável do Chrome, sem depender dessa associação.
+As células exibem a URL HTTPS original e recebem hyperlinks clicáveis. No Windows,
+o protocolo local AchaVagAI é registrado automaticamente para abrir os links no
+Chrome sem depender da associação HTTP/HTTPS defeituosa do sistema.
 """
 from __future__ import annotations
 
 import base64
 import json
+import os
 import re
+import sys
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -20,9 +22,16 @@ from openpyxl.utils import get_column_letter
 from classificacao import classificar_vaga
 from filtros import idade_em_dias
 from matcher import MOTIVO_SEM_IA
+from politica_links import dominio_bloqueado
 
 LIMITE_CELULA = 32000
 LIMITE_LINK = 2000
+
+# Fora do Windows, os testes mantêm o protocolo especial para validar o workbook.
+# No Windows, o estado é definido automaticamente em salvar_excel(), antes de
+# gravar o XLSX. Se o registro local falhar, o fallback é um hyperlink HTTPS normal.
+_PROTOCOLO_WINDOWS_ATIVO = sys.platform != "win32"
+_STATUS_PROTOCOLO_WINDOWS: tuple[bool, str] | None = None
 
 
 def selecionar_vagas_aba_principal(ranking: list[tuple]) -> list[tuple]:
@@ -63,7 +72,7 @@ def _texto_seguro_excel(valor) -> str:
     return texto
 
 
-def _url_http_valida(valor: str) -> str | None:
+def _url_http_valida(valor: str, permitir_netvagas: bool = False) -> str | None:
     texto = limpar_celula(valor).strip()
     if not texto or len(texto) > LIMITE_LINK or any(ord(ch) < 32 for ch in texto):
         return None
@@ -75,7 +84,22 @@ def _url_http_valida(valor: str) -> str | None:
         return None
     if partes.username or partes.password:
         return None
+    if dominio_bloqueado(texto) and not permitir_netvagas:
+        return None
     return texto
+
+
+def _link_protocolo_achavagai(url: str, permitir_netvagas: bool = False) -> str:
+    """Gera o alvo local usado pelo hyperlink clicável no Excel.
+
+    No Windows, o protocolo local é registrado automaticamente na geração da
+    planilha. Fora do Windows, é usado apenas nos testes do workbook.
+    """
+    url_valida = _url_http_valida(url, permitir_netvagas=permitir_netvagas)
+    if not url_valida:
+        return ""
+    token = base64.urlsafe_b64encode(url_valida.encode("utf-8")).decode("ascii").rstrip("=")
+    return f"achavagai://open/{token}"
 
 
 def _formatar_cabecalho(ws, n_colunas: int) -> None:
@@ -89,11 +113,18 @@ def _formatar_cabecalho(ws, n_colunas: int) -> None:
     ws.row_dimensions[1].height = 30
 
 
-def _colocar_link(celula, link: str) -> None:
-    url = _url_http_valida(link)
+def _colocar_link(celula, link: str, permitir_netvagas: bool = False) -> None:
+    url = _url_http_valida(link, permitir_netvagas=permitir_netvagas)
     if url:
-        celula.value = url
-        celula.hyperlink = url  # relação externa HTTPS, não fórmula HYPERLINK()
+        celula.value = url  # mantém a URL HTTPS visível e copiável
+        if sys.platform == "win32" and not _PROTOCOLO_WINDOWS_ATIVO:
+            # Fallback padrão: continua sendo um hyperlink HTTPS real do Excel.
+            alvo = url
+        else:
+            # No Windows, o protocolo local é registrado automaticamente ao gerar
+            # a planilha; isso contorna a associação HTTP/HTTPS quebrada do usuário.
+            alvo = _link_protocolo_achavagai(url, permitir_netvagas=permitir_netvagas)
+        celula.hyperlink = alvo
         celula.font = Font(color="0563C1", underline="single")
         celula.alignment = Alignment(wrap_text=True, vertical="top")
     else:
@@ -155,7 +186,7 @@ def _preencher_aba(
         )
         ws.append(valores if incluir_categoria else valores[:9])
         linha = ws.max_row
-        _colocar_link(ws.cell(row=linha, column=9), link)
+        _colocar_link(ws.cell(row=linha, column=9), link, permitir_netvagas=str(getattr(item[0], "fonte", "")).casefold() == "jooble")
         nota = ws.cell(row=linha, column=1)
         nota.alignment = Alignment(horizontal="center", vertical="center")
         nota.fill = _VERDE if item[1] >= 80 else (_AMARELO if item[1] >= 50 else _VERMELHO)
@@ -181,17 +212,16 @@ def _aba_ajuda(wb: Workbook) -> None:
     ws = wb.create_sheet("Como abrir links")
     linhas = [
         ["Como abrir os links das vagas"],
-        ["Os links da coluna Link são hyperlinks externos HTTPS gravados no XLSX. A planilha não define qual navegador o Windows usa."],
-        ["Se clicar no link abrir a pasta Documentos/Explorador, a associação HTTP/HTTPS do Windows está incorreta."],
-        ["Correção permanente: Configurações do Windows > Aplicativos > Aplicativos padrão > Google Chrome; associe HTTP e HTTPS ao Chrome."],
-        ["Use abrir_links_chrome_<nome-da-planilha>.bat para abrir a Central de Resultados criada ao lado desta planilha."],
-        ["Na Central: 1 abre uma vaga pelo número; 2 abre esta planilha; 3 abre o painel HTML no Chrome; 4 abre a pasta; 0 sai."],
-        ["O menu abre apenas a vaga escolhida. A planilha usa o aplicativo padrão do Windows e o painel é aberto no Chrome."],
-        ["Os links também permanecem visíveis na coluna Link para copiar e colar diretamente no navegador."],
+        ["Os links da coluna Link são clicáveis. No Windows, o AchaVagAI configura automaticamente um protocolo local para encaminhá-los ao Google Chrome, sem exigir que você escolha uma opção de instalação no menu."],
+        ["A configuração é feita automaticamente ao gerar a planilha, somente para seu usuário do Windows (HKCU), sem exigir administrador. Depois disso, basta clicar no link dentro do Excel."],
+        ["Se o registro automático não puder ser feito, a célula recebe um hyperlink HTTPS convencional. Nesse caso, a abertura depende do navegador padrão configurado no Windows."],
+        ["Na Central: 1 abre uma vaga pelo número; 2 abre esta planilha; 3 abre o painel/plataforma; 4 abre a pasta; 5 mostra esta ajuda; 0 sai."],
+        ["O texto visível na coluna Link é a URL HTTPS original e pode ser copiado. O clique usa o protocolo local AchaVagAI, registrado automaticamente durante a geração do arquivo, para abrir no Chrome. Links da Jooble podem encaminhar a portais externos, inclusive NetVagas."],
         ["Nas abas, 'Base da pontuação' identifica notas da IA/cache ou similaridade TF-IDF local. Notas TF-IDF não são comparáveis às notas da IA."],
         ["'Todas as vagas' reúne o universo que passou pelos filtros obrigatórios. Vagas não avaliadas pela IA aparecem com pontuação local e essa condição fica explícita."],
         ["'Situação da nota' informa se uma nota da IA atingiu o corte mínimo. A similaridade TF-IDF não é aprovada/reprovada por esse corte."],
-        ["Atenção: confira o domínio de destino antes de se candidatar e nunca informe senhas ou dados bancários em páginas desconhecidas."],
+        ["A busca direta no NetVagas continua desativada. Por solicitação do usuário, links retornados pela Jooble são preservados e podem redirecionar para portais externos, inclusive NetVagas. Confira o destino antes de se candidatar."],
+        ["Atenção: nunca informe senhas ou dados bancários em páginas desconhecidas."],
     ]
     for row in linhas:
         ws.append(row)
@@ -210,12 +240,198 @@ def _aba_ajuda(wb: Workbook) -> None:
     ws.freeze_panes = "A2"
 
 
+_HANDLER_PROTOCOLO_PS1 = r'''# AchaVagAI link handler version: jooble-external-destinations-enabled-2026-12-07
+param([Parameter(Position=0)][string]$Uri)
+$ErrorActionPreference = 'Stop'
+$logDir = Join-Path $env:LOCALAPPDATA 'AchaVagAI'
+$logPath = Join-Path $logDir 'abrir_links.log'
+function Write-HandlerLog([string]$Mensagem) {
+    try {
+        New-Item -ItemType Directory -Path $logDir -Force | Out-Null
+        Add-Content -LiteralPath $logPath -Value ('{0} {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Mensagem) -Encoding UTF8
+    } catch { }
+}
+try {
+    if ([string]::IsNullOrWhiteSpace($Uri)) { throw 'O link recebido está vazio.' }
+    $protocolo = [Uri]$Uri
+    if ($protocolo.Scheme -ne 'achavagai' -or $protocolo.Host -ne 'open') { throw 'Protocolo AchaVagAI inválido.' }
+    $token = $protocolo.AbsolutePath.Trim('/')
+    if ([string]::IsNullOrWhiteSpace($token) -or $token -notmatch '^[A-Za-z0-9_-]+$') { throw 'Código do link inválido.' }
+    $base64 = $token.Replace('-', '+').Replace('_', '/')
+    while (($base64.Length % 4) -ne 0) { $base64 += '=' }
+    $urlTexto = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($base64))
+    if ($urlTexto.Contains('"') -or [regex]::IsMatch($urlTexto, '[\x00-\x1F]')) { throw 'O endereço contém caracteres inválidos.' }
+    $destino = [Uri]$urlTexto
+    if ($destino.Scheme -notin @('http', 'https') -or -not $destino.Host) { throw 'Somente links HTTP/HTTPS são permitidos.' }
+    $hostDestino = $destino.IdnHost.ToLowerInvariant()
+    $chrome = $null
+    $comando = Get-Command 'chrome.exe' -ErrorAction SilentlyContinue
+    if ($comando -and $comando.Source -and (Test-Path -LiteralPath $comando.Source)) { $chrome = $comando.Source }
+    if (-not $chrome) {
+        $raizes = @($env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:LOCALAPPDATA) | Where-Object { $_ }
+        foreach ($raiz in $raizes) {
+            $candidato = Join-Path $raiz 'Google\Chrome\Application\chrome.exe'
+            if (Test-Path -LiteralPath $candidato) { $chrome = $candidato; break }
+        }
+    }
+    if (-not $chrome) { throw 'Google Chrome não encontrado. Instale o Chrome ou use a Central de Resultados.' }
+    Start-Process -FilePath $chrome -ArgumentList ('--new-tab "{0}"' -f $urlTexto) -ErrorAction Stop | Out-Null
+    Write-HandlerLog ('OK host={0}' -f $hostDestino)
+} catch {
+    Write-HandlerLog ('ERRO {0}' -f $_.Exception.Message)
+    try {
+        Add-Type -AssemblyName System.Windows.Forms -ErrorAction Stop
+        [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'AchaVagAI - abrir link', 'OK', 'Warning') | Out-Null
+    } catch { }
+    exit 1
+}
+'''
+
+
+def _registrar_protocolo_windows() -> tuple[bool, str]:
+    """Registra automaticamente achavagai:// no HKCU, sem privilégios admin.
+
+    O handler fica na pasta AchaVagAI dentro de LOCALAPPDATA. Não altera as associações
+    globais HTTP/HTTPS do Windows. Se o protocolo já pertencer a outro aplicativo,
+    não o sobrescreve; nesse caso o XLSX recebe hyperlinks HTTPS convencionais.
+    """
+    if sys.platform != "win32":
+        return True, "Registro de protocolo não necessário nesta plataforma."
+
+    try:
+        import winreg  # type: ignore[import-not-found]
+    except Exception as erro:
+        return False, f"Módulo winreg indisponível: {type(erro).__name__}"
+
+    local_app_data = os.environ.get("LOCALAPPDATA")
+    windir = os.environ.get("WINDIR", r"C:\Windows")
+    if not local_app_data:
+        return False, "LOCALAPPDATA não está definido no Windows."
+
+    diretorio = Path(local_app_data) / "AchaVagAI"
+    handler_path = diretorio / "abrir_link_chrome.ps1"
+    powershell_exe = Path(windir) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
+    if not powershell_exe.is_file():
+        return False, "Windows PowerShell 5.1 não foi localizado."
+
+    base_path = r"Software\Classes\achavagai"
+    command_path = base_path + r"\shell\open\command"
+    expected_command_fragment = str(handler_path)
+    key_base = None
+    key_command = None
+    try:
+        # Só atualiza um registro já pertencente ao AchaVagAI. Nunca toma o lugar
+        # de outro aplicativo que eventualmente tenha registrado o mesmo esquema.
+        marcador_atual = ""
+        comando_atual = ""
+        base_existe = False
+        comando_existe = False
+        try:
+            key_base = winreg.OpenKey(winreg.HKEY_CURRENT_USER, base_path, 0, winreg.KEY_READ)
+            base_existe = True
+            try:
+                marcador_atual = str(winreg.QueryValueEx(key_base, "")[0] or "")
+            except OSError:
+                marcador_atual = ""
+            try:
+                comando_atual = str(winreg.QueryValueEx(key_base, "URL Protocol")[0] or "")
+            except OSError:
+                comando_atual = ""
+        except FileNotFoundError:
+            key_base = None
+        finally:
+            if key_base is not None:
+                winreg.CloseKey(key_base)
+                key_base = None
+
+        try:
+            key_command = winreg.OpenKey(winreg.HKEY_CURRENT_USER, command_path, 0, winreg.KEY_READ)
+            comando_existe = True
+            try:
+                comando_atual = str(winreg.QueryValueEx(key_command, "")[0] or "")
+            except OSError:
+                comando_atual = ""
+        except FileNotFoundError:
+            key_command = None
+        finally:
+            if key_command is not None:
+                winreg.CloseKey(key_command)
+                key_command = None
+
+        registro_ja_nosso = (
+            "AchaVagAI" in marcador_atual
+            or "\\AchaVagAI\\abrir_link_chrome.ps1".casefold() in comando_atual.casefold()
+        )
+        registro_existente = base_existe or comando_existe
+        if registro_existente and not registro_ja_nosso:
+            return False, "O protocolo achavagai já pertence a outro aplicativo; não foi alterado."
+
+        diretorio.mkdir(parents=True, exist_ok=True)
+        handler_path.write_text(_HANDLER_PROTOCOLO_PS1, encoding="utf-8-sig")
+
+        comando = (
+            f'"{powershell_exe}" -NoLogo -NoProfile -WindowStyle Hidden '
+            f'-ExecutionPolicy Bypass -File "{handler_path}" "%1"'
+        )
+        key_base = winreg.CreateKeyEx(
+            winreg.HKEY_CURRENT_USER, base_path, 0, winreg.KEY_SET_VALUE | winreg.KEY_READ
+        )
+        winreg.SetValueEx(
+            key_base, "", 0, winreg.REG_SZ,
+            "URL:AchaVagAI - abrir vagas no Google Chrome",
+        )
+        winreg.SetValueEx(key_base, "URL Protocol", 0, winreg.REG_SZ, "")
+        winreg.CloseKey(key_base)
+        key_base = None
+
+        key_command = winreg.CreateKeyEx(
+            winreg.HKEY_CURRENT_USER, command_path, 0, winreg.KEY_SET_VALUE | winreg.KEY_READ
+        )
+        winreg.SetValueEx(key_command, "", 0, winreg.REG_SZ, comando)
+        winreg.CloseKey(key_command)
+        key_command = None
+
+        # Confere os valores efetivamente gravados, antes de dizer que está ativo.
+        key_command = winreg.OpenKey(winreg.HKEY_CURRENT_USER, command_path, 0, winreg.KEY_READ)
+        comando_verificado = str(winreg.QueryValueEx(key_command, "")[0])
+        winreg.CloseKey(key_command)
+        key_command = None
+        if expected_command_fragment.casefold() not in comando_verificado.casefold() or '"%1"' not in comando_verificado:
+            return False, "O Windows não confirmou o registro completo do protocolo."
+
+        log_dir = diretorio
+        log_dir.mkdir(parents=True, exist_ok=True)
+        with (log_dir / "registro_protocolo.log").open("a", encoding="utf-8") as log:
+            from datetime import datetime
+            log.write(f"{datetime.now().isoformat(timespec='seconds')} Protocolo AchaVagAI registrado/atualizado automaticamente.\n")
+        return True, "Links do Excel configurados automaticamente para abrir no Chrome."
+    except Exception as erro:
+        return False, f"Falha ao registrar protocolo: {type(erro).__name__}: {erro}"
+    finally:
+        if key_command is not None:
+            try:
+                winreg.CloseKey(key_command)
+            except Exception:
+                pass
+        if key_base is not None:
+            try:
+                winreg.CloseKey(key_base)
+            except Exception:
+                pass
+
+
+def obter_status_protocolo_windows() -> tuple[bool, str] | None:
+    """Devolve o resultado do registro automático feito na última exportação."""
+    return _STATUS_PROTOCOLO_WINDOWS
+
+
 def _gerar_atalho_chrome(caminho_xlsx: Path, ranking: list[tuple]) -> tuple[Path, Path]:
     """Cria a Central para abrir vaga individual, XLSX, HTML ou pasta da pesquisa."""
     links = []
     vistos = set()
     for vaga, _nota, _motivo in ranking:
-        url = _url_http_valida(getattr(vaga, "link", ""))
+        eh_jooble = str(getattr(vaga, "fonte", "")).casefold() == "jooble"
+        url = _url_http_valida(getattr(vaga, "link", ""), permitir_netvagas=eh_jooble)
         if url and url not in vistos:
             links.append({"titulo": limpar_celula(getattr(vaga, "titulo", "Vaga"))[:120], "url": url})
             vistos.add(url)
@@ -273,6 +489,23 @@ foreach ($linha in ($raw -split "`r?`n")) {
     [void]$links.Add([pscustomobject]@{ titulo = $titulo; url = $url })
 }
 
+$centralLog = Join-Path $PSScriptRoot 'AchaVagAI_Central.log'
+function Write-CentralLog([string]$Mensagem) {
+    try { Add-Content -LiteralPath $centralLog -Value ('{0} {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Mensagem) -Encoding UTF8 } catch { }
+}
+
+function Mostrar-StatusLinksExcel {
+    Write-Host ''
+    Write-Host '  LINKS CLICÁVEIS DA PLANILHA' -ForegroundColor Cyan
+    Write-Host '  O AchaVagAI configura automaticamente a abertura no Chrome ao gerar o XLSX.' -ForegroundColor Green
+    Write-Host '  Você não precisa instalar nem ativar nada no menu.' -ForegroundColor Green
+    Write-Host '  Se o registro automático for bloqueado pelo Windows, os links ficam' -ForegroundColor Yellow
+    Write-Host '  como HTTPS convencionais e dependem do navegador padrão do sistema.' -ForegroundColor DarkGray
+    Write-Host '  Para conferir/ajustar: Configurações > Aplicativos > Aplicativos padrão' -ForegroundColor White
+    Write-Host '  e associe HTTP e HTTPS ao Google Chrome.' -ForegroundColor Gray
+    Read-Host '  Pressione Enter para voltar ao menu'
+}
+
 function Get-ChromePath {
     $comando = Get-Command 'chrome.exe' -ErrorAction SilentlyContinue
     if ($comando -and $comando.Source -and (Test-Path -LiteralPath $comando.Source)) {
@@ -310,6 +543,222 @@ function Abrir-NoChrome([string]$url, [string]$tipo) {
     return $true
 }
 
+function Get-ExcelPath {
+    $comando = Get-Command 'EXCEL.EXE' -ErrorAction SilentlyContinue
+    if ($comando -and $comando.Source -and (Test-Path -LiteralPath $comando.Source)) { return $comando.Source }
+
+    $chavesRegistro = @(
+        'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\excel.exe',
+        'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\App Paths\excel.exe',
+        'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\excel.exe'
+    )
+    foreach ($chave in $chavesRegistro) {
+        try {
+            $registro = Get-Item -LiteralPath $chave -ErrorAction Stop
+            $caminho = ([string]$registro.GetValue('')).Trim([char]34)
+            if ($caminho -and (Test-Path -LiteralPath $caminho)) { return $caminho }
+        } catch { }
+    }
+
+    # Office Click-to-Run registra a pasta de instalação separadamente de App Paths.
+    foreach ($registroPath in @(
+        'HKLM:\SOFTWARE\Microsoft\Office\ClickToRun\Configuration',
+        'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Office\ClickToRun\Configuration'
+    )) {
+        try {
+            $cfg = Get-ItemProperty -LiteralPath $registroPath -ErrorAction Stop
+            foreach ($base in @($cfg.InstallationPath, $cfg.ClientFolder)) {
+                if ($base) {
+                    foreach ($relativo in @('root\Office16\EXCEL.EXE', 'Office16\EXCEL.EXE')) {
+                        $candidato = Join-Path $base $relativo
+                        if (Test-Path -LiteralPath $candidato) { return $candidato }
+                    }
+                }
+            }
+        } catch { }
+    }
+
+    # Alguns instaladores registram apenas o comando associado ao tipo XLSX.
+    foreach ($chave in @(
+        'Registry::HKEY_CLASSES_ROOT\Excel.Sheet.12\shell\Open\command',
+        'Registry::HKEY_CLASSES_ROOT\Excel.Sheet.8\shell\Open\command'
+    )) {
+        try {
+            $comandoRegistro = [string](Get-Item -LiteralPath $chave -ErrorAction Stop).GetValue('')
+            if ($comandoRegistro -match '^\s*"([^"]+\.exe)"') { $candidato = $Matches[1] }
+            elseif ($comandoRegistro -match '^\s*(.+?\.exe)') { $candidato = $Matches[1].Trim() }
+            else { $candidato = $null }
+            if ($candidato -and (Test-Path -LiteralPath $candidato)) { return $candidato }
+        } catch { }
+    }
+
+    $raizes = @($env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:LOCALAPPDATA) |
+        Where-Object { -not [System.String]::IsNullOrWhiteSpace($_) }
+    $subpastas = @(
+        'Microsoft Office\root\Office16\EXCEL.EXE',
+        'Microsoft Office\Office16\EXCEL.EXE',
+        'Microsoft Office\Office15\EXCEL.EXE',
+        'Microsoft Office\Office14\EXCEL.EXE',
+        'Programs\Microsoft Office\root\Office16\EXCEL.EXE'
+    )
+    foreach ($raiz in $raizes) {
+        foreach ($subpasta in $subpastas) {
+            $candidato = Join-Path $raiz $subpasta
+            if (Test-Path -LiteralPath $candidato) { return $candidato }
+        }
+    }
+    return $null
+}
+
+function Get-LibreOfficePath {
+    $comando = Get-Command 'soffice.exe' -ErrorAction SilentlyContinue
+    if ($comando -and $comando.Source -and (Test-Path -LiteralPath $comando.Source)) { return $comando.Source }
+    $raizes = @($env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:LOCALAPPDATA) |
+        Where-Object { -not [System.String]::IsNullOrWhiteSpace($_) }
+    foreach ($raiz in $raizes) {
+        foreach ($relativo in @('LibreOffice\program\soffice.exe', 'Programs\LibreOffice\program\soffice.exe')) {
+            $candidato = Join-Path $raiz $relativo
+            if (Test-Path -LiteralPath $candidato) { return $candidato }
+        }
+    }
+    return $null
+}
+
+function Get-WpsOfficePath {
+    $comando = Get-Command 'wps.exe' -ErrorAction SilentlyContinue
+    if ($comando -and $comando.Source -and (Test-Path -LiteralPath $comando.Source)) { return $comando.Source }
+    $raizes = @($env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:LOCALAPPDATA) |
+        Where-Object { -not [System.String]::IsNullOrWhiteSpace($_) }
+    foreach ($raiz in $raizes) {
+        foreach ($relativo in @(
+            'Kingsoft\WPS Office\ksolaunch.exe',
+            'WPS Office\ksolaunch.exe',
+            'Kingsoft\WPS Office\office6\wps.exe',
+            'WPS Office\office6\wps.exe'
+        )) {
+            $candidato = Join-Path $raiz $relativo
+            if (Test-Path -LiteralPath $candidato) { return $candidato }
+        }
+    }
+    return $null
+}
+
+function Abrir-Planilha {
+    Write-CentralLog ('Menu PowerShell versão={0}; usuário={1}' -f $PSVersionTable.PSVersion, $env:USERNAME)
+    if (-not (Test-Path -LiteralPath $planilhaXlsx -PathType Leaf)) {
+        Write-CentralLog ('XLSX ausente: {0}' -f $planilhaXlsx)
+        Write-Host ('Planilha não encontrada: {0}' -f $planilhaXlsx) -ForegroundColor Red
+        return $false
+    }
+    $arquivo = Get-Item -LiteralPath $planilhaXlsx
+    if ($arquivo.Length -lt 100) {
+        Write-CentralLog ('XLSX muito pequeno/inválido: {0} bytes' -f $arquivo.Length)
+        Write-Host 'A planilha parece estar vazia ou corrompida.' -ForegroundColor Red
+        return $false
+    }
+
+    Write-CentralLog ('Solicitada abertura XLSX: {0}' -f $planilhaXlsx)
+
+    # Primeiro tenta automação COM: ela abre o workbook explicitamente e não
+    # depende de argumentos de linha de comando nem da associação .xlsx.
+    $excelCom = $null
+    try {
+        try { $excelCom = [Runtime.InteropServices.Marshal]::GetActiveObject('Excel.Application') }
+        catch { $excelCom = New-Object -ComObject Excel.Application -ErrorAction Stop }
+        $excelCom.Visible = $true
+        $excelCom.DisplayAlerts = $true
+        $workbook = $excelCom.Workbooks.Open([System.IO.Path]::GetFullPath($planilhaXlsx))
+        if (-not $workbook) { throw 'Excel não retornou um workbook ao abrir o arquivo.' }
+        try { $excelCom.WindowState = -4137 } catch { }
+        $script:excelApplicationCom = $excelCom
+        $script:excelWorkbookCom = $workbook
+        Write-CentralLog 'XLSX aberto via automação COM do Excel.'
+        Write-Host 'Planilha aberta no Microsoft Excel.' -ForegroundColor Green
+        return $true
+    } catch {
+        Write-CentralLog ('Falha COM Excel: {0}' -f $_.Exception.Message)
+        if ($excelCom) { try { if ($excelCom.Workbooks.Count -eq 0) { $excelCom.Quit() } } catch { } }
+    }
+
+    # Segunda opção: executável físico do Excel, com o caminho do XLSX entre aspas.
+    $excel = Get-ExcelPath
+    if ($excel) {
+        try {
+            Write-CentralLog ('Tentando EXCEL.EXE: {0}' -f $excel)
+            $processo = Start-Process -FilePath $excel -ArgumentList ('"{0}"' -f ([System.IO.Path]::GetFullPath($planilhaXlsx))) -WorkingDirectory $PSScriptRoot -PassThru -ErrorAction Stop
+            Start-Sleep -Milliseconds 1800
+            $excelAtivo = Get-Process -Name 'EXCEL' -ErrorAction SilentlyContinue
+            if ($excelAtivo -or -not $processo.HasExited) {
+                Write-CentralLog 'Solicitação de abertura enviada ao EXCEL.EXE.'
+                Write-Host 'Solicitação enviada ao Microsoft Excel.' -ForegroundColor Green
+                return $true
+            }
+            Write-CentralLog ('EXCEL.EXE encerrou sem manter processo. ExitCode={0}' -f $processo.ExitCode)
+        } catch {
+            Write-CentralLog ('Falha ao iniciar EXCEL.EXE: {0}' -f $_.Exception.Message)
+            Write-Host ('Falha ao iniciar Excel: {0}' -f $_.Exception.Message) -ForegroundColor Yellow
+        }
+    } else {
+        Write-CentralLog 'EXCEL.EXE não encontrado pelos caminhos, App Paths ou Click-to-Run.'
+    }
+
+    # Terceira opção: LibreOffice Calc.
+    $libreOffice = Get-LibreOfficePath
+    if ($libreOffice) {
+        try {
+            Write-CentralLog ('Tentando LibreOffice: {0}' -f $libreOffice)
+            $processo = Start-Process -FilePath $libreOffice -ArgumentList ('--calc "{0}"' -f ([System.IO.Path]::GetFullPath($planilhaXlsx))) -WorkingDirectory $PSScriptRoot -PassThru -ErrorAction Stop
+            Start-Sleep -Milliseconds 1200
+            if ((Get-Process -Name 'soffice' -ErrorAction SilentlyContinue) -or -not $processo.HasExited) {
+                Write-CentralLog 'Solicitação de abertura enviada ao LibreOffice Calc.'
+                Write-Host 'Solicitação enviada ao LibreOffice Calc.' -ForegroundColor Green
+                return $true
+            }
+            Write-CentralLog ('LibreOffice encerrou. ExitCode={0}' -f $processo.ExitCode)
+        } catch {
+            Write-CentralLog ('Falha ao iniciar LibreOffice: {0}' -f $_.Exception.Message)
+            Write-Host ('Falha ao iniciar LibreOffice: {0}' -f $_.Exception.Message) -ForegroundColor Yellow
+        }
+    }
+
+    # Quarta opção: WPS Office, comum em instalações sem Microsoft Excel.
+    $wps = Get-WpsOfficePath
+    if ($wps) {
+        try {
+            Write-CentralLog ('Tentando WPS Office: {0}' -f $wps)
+            Start-Process -FilePath $wps -ArgumentList ('"{0}"' -f ([System.IO.Path]::GetFullPath($planilhaXlsx))) -WorkingDirectory $PSScriptRoot -ErrorAction Stop | Out-Null
+            Write-Host 'Solicitação enviada ao WPS Office.' -ForegroundColor Green
+            Write-CentralLog 'Solicitação de abertura enviada ao WPS Office.'
+            return $true
+        } catch {
+            Write-CentralLog ('Falha ao iniciar WPS Office: {0}' -f $_.Exception.Message)
+        }
+    }
+
+    # Última alternativa: abrir o seletor explicitamente. Não chamamos Explorer
+    # nem confiamos silenciosamente na associação .xlsx, que pode estar quebrada.
+    try {
+        Write-CentralLog 'Abrindo seletor do Windows para escolher aplicativo XLSX.'
+        $rundll = Join-Path $env:WINDIR 'System32\rundll32.exe'
+        $argumentos = 'shell32.dll,OpenAs_RunDLL "{0}"' -f ([System.IO.Path]::GetFullPath($planilhaXlsx))
+        Start-Process -FilePath $rundll -ArgumentList $argumentos -ErrorAction Stop | Out-Null
+        Write-Host 'Escolha Excel, LibreOffice, WPS ou outro aplicativo compatível na janela do Windows.' -ForegroundColor Yellow
+        Write-CentralLog 'Seletor OpenAs_RunDLL iniciado para o XLSX.'
+        return $true
+    } catch {
+        Write-CentralLog ('Falha ao abrir seletor de aplicativo XLSX: {0}' -f $_.Exception.Message)
+    }
+
+    Write-Host 'Não consegui abrir a planilha automaticamente.' -ForegroundColor Red
+    Write-Host ('Arquivo preservado em: {0}' -f $planilhaXlsx) -ForegroundColor Yellow
+    Write-Host ('Diagnóstico salvo em: {0}' -f $centralLog) -ForegroundColor Yellow
+    return $false
+}
+
+function Mostrar-AjudaLinks {
+    Mostrar-StatusLinksExcel
+}
+
 function Mostrar-Cabecalho {
     Clear-Host
     Write-Host ''
@@ -341,7 +790,7 @@ while (-not $sair) {
     Write-Host ''
     Write-Host '  [2] ' -NoNewline -ForegroundColor Cyan
     Write-Host 'ABRIR A PLANILHA EXCEL (.XLSX)' -ForegroundColor White
-    Write-Host '      Abre todas as abas, filtros e links no Excel ou app padrão.' -ForegroundColor DarkGray
+    Write-Host '      Tenta Excel via automação COM, executável, LibreOffice e aplicativo associado.' -ForegroundColor DarkGray
     Write-Host ''
     Write-Host '  [3] ' -NoNewline -ForegroundColor Magenta
     Write-Host 'ABRIR A PLATAFORMA INTERATIVA DE CARREIRA' -ForegroundColor White
@@ -350,10 +799,13 @@ while (-not $sair) {
     Write-Host '  [4] ' -NoNewline -ForegroundColor DarkYellow
     Write-Host 'ABRIR A PASTA DESTA PESQUISA' -ForegroundColor White
     Write-Host ''
+    Write-Host '  [5] ' -NoNewline -ForegroundColor Yellow
+    Write-Host 'AJUDA: LINKS E DIAGNÓSTICO' -ForegroundColor White
+    Write-Host ''
     Write-Host '  [0] ' -NoNewline -ForegroundColor Red
     Write-Host 'SAIR' -ForegroundColor White
     Write-Host ''
-    $opcao = Read-Host '  Digite 1, 2, 3, 4 ou 0'
+    $opcao = Read-Host '  Digite 1, 2, 3, 4, 5 ou 0'
 
     switch ($opcao) {
         '1' {
@@ -391,19 +843,9 @@ while (-not $sair) {
             }
         }
         '2' {
-            if (-not (Test-Path -LiteralPath $planilhaXlsx)) {
-                Write-Host 'Planilha Excel nao encontrada nesta pasta.' -ForegroundColor Yellow
-                Read-Host 'Pressione Enter para voltar'
-                continue
-            }
-            try {
-                Start-Process -FilePath $planilhaXlsx
-                Write-Host 'Planilha solicitada ao aplicativo padrao (normalmente Excel).' -ForegroundColor Green
-                Start-Sleep -Milliseconds 1000
-            } catch {
-                Write-Host ('Nao foi possivel abrir a planilha: {0}' -f $_.Exception.Message) -ForegroundColor Red
-                Read-Host 'Pressione Enter para voltar'
-            }
+            $abriu = Abrir-Planilha
+            if ($abriu) { Read-Host '  Planilha solicitada. Pressione Enter para voltar ao menu' }
+            else { Read-Host '  Pressione Enter para voltar ao menu' }
         }
         '3' {
             if (-not (Test-Path -LiteralPath $painelHtml)) {
@@ -438,9 +880,10 @@ while (-not $sair) {
         '4' {
             Start-Process -FilePath 'explorer.exe' -ArgumentList ('"{0}"' -f $PSScriptRoot)
         }
+        '5' { Mostrar-AjudaLinks }
         '0' { $sair = $true }
         default {
-            Write-Host 'Opcao invalida. Escolha 1, 2, 3, 4 ou 0.' -ForegroundColor Yellow
+            Write-Host 'Opcao invalida. Escolha 1, 2, 3, 4, 5 ou 0.' -ForegroundColor Yellow
             Start-Sleep -Milliseconds 1000
         }
     }
@@ -468,6 +911,7 @@ echo     [1] Vaga individual pelo numero
 echo     [2] Planilha Excel (.xlsx)
 echo     [3] Plataforma interativa de carreira (dashboard + acompanhamento)
 echo     [4] Pasta desta pesquisa
+echo     [5] Ajuda: links e diagnostico
 echo     [0] Sair
 echo.
 echo   Abrindo o menu interativo...
@@ -533,7 +977,7 @@ def montar_planilha(
         for vaga, _pontuacao, mensagem in mensagens:
             ws2.append([_texto_seguro_excel(getattr(vaga, "titulo", "")), "", _texto_seguro_excel(mensagem)])
             linha = ws2.max_row
-            _colocar_link(ws2.cell(row=linha, column=2), getattr(vaga, "link", ""))
+            _colocar_link(ws2.cell(row=linha, column=2), getattr(vaga, "link", ""), permitir_netvagas=str(getattr(vaga, "fonte", "")).casefold() == "jooble")
             ws2.cell(row=linha, column=3).alignment = Alignment(wrap_text=True, vertical="top")
         ws2.column_dimensions["A"].width = 45
         ws2.column_dimensions["B"].width = 62
@@ -553,7 +997,7 @@ def _preencher_aba_em_worksheet(
         )
         ws.append(valores)
         linha = ws.max_row
-        _colocar_link(ws.cell(row=linha, column=9), link)
+        _colocar_link(ws.cell(row=linha, column=9), link, permitir_netvagas=str(getattr(item[0], "fonte", "")).casefold() == "jooble")
         nota = ws.cell(row=linha, column=1)
         nota.alignment = Alignment(horizontal="center", vertical="center")
         nota.fill = _VERDE if item[1] >= 80 else (_AMARELO if item[1] >= 50 else _VERMELHO)
@@ -572,6 +1016,42 @@ def _preencher_aba_em_worksheet(
     ws.auto_filter.ref = f"A1:M{max(ws.max_row, 1)}"
 
 
+def _preparar_links_excel_windows(ranking: list, mensagens: list) -> None:
+    """Configura automaticamente hyperlinks clicáveis no Windows.
+
+    Registra achavagai:// no HKCU durante a geração do XLSX. Assim, o usuário
+    não precisa abrir a Central nem escolher uma opção de instalação. Se o
+    registro não puder ser feito, usa hyperlinks HTTPS convencionais.
+    """
+    global _PROTOCOLO_WINDOWS_ATIVO, _STATUS_PROTOCOLO_WINDOWS
+    if sys.platform != "win32":
+        _PROTOCOLO_WINDOWS_ATIVO = True
+        _STATUS_PROTOCOLO_WINDOWS = None
+        return
+
+    tem_link = False
+    for vaga, *_ in ranking:
+        permitir_netvagas = str(getattr(vaga, "fonte", "")).casefold() == "jooble"
+        if _url_http_valida(getattr(vaga, "link", ""), permitir_netvagas=permitir_netvagas):
+            tem_link = True
+            break
+    if not tem_link:
+        for vaga, *_ in mensagens:
+            permitir_netvagas = str(getattr(vaga, "fonte", "")).casefold() == "jooble"
+            if _url_http_valida(getattr(vaga, "link", ""), permitir_netvagas=permitir_netvagas):
+                tem_link = True
+                break
+
+    if not tem_link:
+        _PROTOCOLO_WINDOWS_ATIVO = False
+        _STATUS_PROTOCOLO_WINDOWS = None
+        return
+
+    ativo, mensagem = _registrar_protocolo_windows()
+    _PROTOCOLO_WINDOWS_ATIVO = ativo
+    _STATUS_PROTOCOLO_WINDOWS = (ativo, mensagem)
+
+
 def salvar_excel(
     ranking: list,
     mensagens: list,
@@ -583,6 +1063,7 @@ def salvar_excel(
 ) -> Path:
     caminho = Path(caminho)
     caminho.parent.mkdir(parents=True, exist_ok=True)
+    _preparar_links_excel_windows(ranking, mensagens)
     wb = montar_planilha(ranking, mensagens, novas, termos_busca, perfil, nota_minima)
     destino = caminho
     try:

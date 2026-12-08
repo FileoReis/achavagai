@@ -61,7 +61,7 @@ import config
 import descricoes
 import ia
 from config import NOTA_MINIMA_PADRAO, SITES_ATIVOS, UF_ALVO
-from exportar import salvar_excel
+from exportar import salvar_excel, obter_status_protocolo_windows
 from classificacao import classificar_vaga
 from filtros import (
     dividir_palavras_chave,
@@ -153,12 +153,20 @@ def _mostrar_central_resultados(salvo: Path, html_salvo: Path | None, args) -> N
         "[cyan]2[/cyan]  Abrir a planilha Excel (.xlsx)\n"
         "[magenta]3[/magenta]  Abrir o painel visual no navegador (.html)\n"
         "[yellow]4[/yellow]  Abrir a pasta desta pesquisa\n"
+        "[bright_yellow]5[/bright_yellow]  Ajuda: links e diagnóstico\n"
         "[red]0[/red]  Sair",
         title="[bold cyan]ACHA VAGAI | CENTRAL DE RESULTADOS[/bold cyan]",
         border_style="green",
         padding=(1, 2),
     ))
     console.print(f"[dim]Planilha: {escape(salvo.name)}[/dim]")
+    status_links = obter_status_protocolo_windows()
+    if status_links is not None:
+        ativo, mensagem = status_links
+        if ativo:
+            console.print("[bold green]Links da planilha configurados automaticamente: clique normalmente nas URLs dentro do Excel. Nenhuma opção extra é necessária.[/bold green]")
+        else:
+            console.print(f"[bold yellow]Não foi possível configurar a abertura automática no Chrome: {escape(mensagem)}. A planilha mantém hyperlinks HTTPS convencionais; confira o navegador padrão do Windows.[/bold yellow]")
     if html_salvo:
         console.print(f"[dim]Painel: {escape(Path(html_salvo).name)}[/dim]")
     if not atalho_bat.is_file():

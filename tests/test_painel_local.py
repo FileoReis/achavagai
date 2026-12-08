@@ -139,3 +139,72 @@ def test_api_expoe_historico_de_pesquisas(tmp_path):
         server.shutdown()
         server.server_close()
         thread.join(timeout=2)
+
+
+def test_consultor_mostra_requisitos_e_nao_usa_nota_otimista_da_ia(monkeypatch):
+    profile = {
+        "habilidades": ["Logística", "Controle de estoque"],
+        "experiencias_relevantes": [{
+            "cargo": "Auxiliar de Logística", "periodo": "2020-2023",
+            "atividades": ["Controle de estoque e distribuição de mercadorias"],
+            "evidencias": ["Responsável pelo controle de estoque e distribuição"],
+        }],
+        "formacao": ["Ensino médio completo"], "cnh": ["A", "B"],
+        "cargos_compativeis": ["Auxiliar de Logística"],
+        "experiencia_conducao_comprovada": False, "experiencia_cpd_comprovada": False,
+    }
+    job = {"title": "Motorista de Caminhão", "description": "Requisito obrigatório: CNH categoria C e experiência como motorista."}
+    monkeypatch.setattr(ia, "provedor_disponivel", lambda: True)
+    monkeypatch.setattr(ia, "nome_provedor", lambda: "Gemini de teste")
+    monkeypatch.setattr(ia, "chamar_ia_json", lambda *a, **k: {
+        "resumo": "Experiência comprovada como motorista profissional e forte compatibilidade.",
+        "evidencias": [{"cargo": "Motorista", "trecho": "Experiência profissional dirigindo caminhões"}],
+        "requisitos_nao_comprovados": [], "riscos": [],
+        "recomendacao": "Candidatar-se imediatamente.", "habilidades_transferiveis": ["Logística"],
+        "aderencia": 99,
+    })
+    advice = painel_local._analisar_com_ia(job, profile)
+    assert advice["aderencia"] <= 34
+    assert advice["decisao"] == "Requisito obrigatório incompatível"
+    assert any(r["requisito"] == "CNH categoria C" and r["status"] == "Não atende" for r in advice["requisitos"])
+    assert any("Experiência profissional dirigindo" in r["requisito"] for r in advice["requisitos"])
+    assert not any(item.get("cargo") == "Motorista" for item in advice["evidencias"])
+    assert advice["habilidades_transferiveis"] == ["Logística"]
+
+
+def test_consultor_informa_exigencia_provavel_de_caminhao_sem_afirmar_certeza_legal():
+    profile = {"habilidades": ["Logística"], "experiencias_relevantes": [], "formacao": [],
+               "cnh": ["A", "B"], "cargos_compativeis": ["Auxiliar de Logística"],
+               "experiencia_conducao_comprovada": False, "experiencia_cpd_comprovada": False}
+    advice = painel_local._analisar_localmente({"title": "Motorista de Caminhão", "description": "Entrega de mercadorias."}, profile)
+    cnh = next(item for item in advice["requisitos"] if item["requisito"] == "CNH categoria C")
+    assert cnh["prioridade"] == "Provável pelo cargo"
+    assert cnh["status"] == "Não atende"
+    assert "confirmar" in cnh["trecho_vaga"].casefold()
+    assert advice["aderencia"] <= 34
+
+
+def test_formacao_nao_e_contada_como_experiencia_profissional():
+    profile = {"habilidades": [], "experiencias_relevantes": [],
+               "formacao": ["Curso técnico em informática e redes locais"],
+               "cnh": [], "cargos_compativeis": [],
+               "experiencia_conducao_comprovada": False, "experiencia_cpd_comprovada": False}
+    advice = painel_local._analisar_localmente(
+        {"title": "Técnico de Informática", "description": "Conhecimento em redes locais e suporte."}, profile
+    )
+    assert advice["componentes_aderencia"][0]["pontos"] == 0
+    assert advice["componentes_aderencia"][2]["pontos"] >= 0
+
+
+def test_consultor_expoe_matriz_de_requisitos_e_componentes():
+    profile = {"habilidades": ["Excel"], "experiencias_relevantes": [], "formacao": ["Ensino médio completo"],
+               "cnh": ["A", "B"], "cargos_compativeis": ["Assistente Administrativo"],
+               "experiencia_conducao_comprovada": False, "experiencia_cpd_comprovada": False}
+    advice = painel_local._analisar_localmente(
+        {"title": "Assistente Administrativo", "description": "Requisito obrigatório: ensino médio completo. Conhecimento em Excel."}, profile
+    )
+    assert advice["aderencia"] > 0
+    assert advice["decisao"]
+    assert advice["confianca"] in {"Alta", "Média", "Baixa"}
+    assert any(item["requisito"] == "Ensino médio" and item["status"] == "Atendido" for item in advice["requisitos"])
+    assert len(advice["componentes_aderencia"]) == 5
