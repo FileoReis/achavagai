@@ -40,8 +40,8 @@ def test_planilha_separa_datas_categorias_e_mantem_links(tmp_path, vaga):
     ws = wb["Vagas"]
     assert ws["A2"].value == 85.0 and ws["C2"].value == "Técnico deInformaticaN1"
     assert ws["B2"].value == "sim"
-    assert ws["I2"].value == "https://x.com/1"  # URL HTTPS original continua visível/copiável
-    assert ws["I2"].hyperlink.target == "https://x.com/1"
+    assert ws["E2"].value == "https://x.com/1"  # URL HTTPS original continua visível/copiável
+    assert ws["E2"].hyperlink.target == "https://x.com/1"
     assert ws["J2"].value == "Pesquisa direta" and ws["K2"].value == "Sim"
     assert ws.max_row == 3  # duas vagas com data confirmada
 
@@ -61,25 +61,25 @@ def test_caracteres_de_controle_nao_derrubam_a_gravacao(tmp_path, vaga):
     suja = vaga(titulo="Vendedor\x0b\x00 Júnior", empresa="Loja\x07", link="https://x.com/1", data_publicacao="hoje")
     salvo = exportar.salvar_excel([(suja, 50.0, "motivo\x1f ok")], [], tmp_path / "r.xlsx")
     ws = load_workbook(salvo)["Vagas"]
-    assert ws["C2"].value == "Vendedor Júnior" and ws["D2"].value == "Loja" and ws["H2"].value == "motivo ok"
+    assert ws["C2"].value == "Vendedor Júnior" and ws["D2"].value == "Loja" and ws["I2"].value == "motivo ok"
 
 
 def test_texto_gigante_e_cortado_no_limite_do_excel(tmp_path, vaga):
     salvo = exportar.salvar_excel([(vaga(titulo="A", link="https://x.com/1", data_publicacao="hoje"), 50.0, "x" * 40000)], [], tmp_path / "r.xlsx")
-    assert len(load_workbook(salvo)["Vagas"]["H2"].value) == exportar.LIMITE_CELULA
+    assert len(load_workbook(salvo)["Vagas"]["I2"].value) == exportar.LIMITE_CELULA
 
 
 def test_link_que_nao_e_http_vira_texto_sem_hiperlink(tmp_path, vaga):
     salvo = exportar.salvar_excel([(vaga(titulo="A", link="javascript:alert(1)", data_publicacao="hoje"), 50.0, "")], [], tmp_path / "r.xlsx")
-    celula = load_workbook(salvo)["Vagas"]["I2"]
+    celula = load_workbook(salvo)["Vagas"]["E2"]
     assert celula.value == "javascript:alert(1)" and celula.hyperlink is None
 
 
 def test_texto_que_parece_formula_e_gravado_como_texto(tmp_path, vaga):
     salvo = exportar.salvar_excel([(vaga(titulo="=HYPERLINK(\"https://evil.test\")", link="https://x.com/1", data_publicacao="hoje"), 50.0, "=1+1")], [], tmp_path / "r.xlsx")
     ws = load_workbook(salvo, data_only=False)["Vagas"]
-    assert ws["C2"].value.startswith("'=") and ws["H2"].value == "'=1+1"
-    assert ws["C2"].data_type == "s" and ws["H2"].data_type == "s"
+    assert ws["C2"].value.startswith("'=") and ws["I2"].value == "'=1+1"
+    assert ws["C2"].data_type == "s" and ws["I2"].data_type == "s"
 
 
 def test_aba_de_mensagens_so_existe_quando_ha_mensagens(tmp_path, vaga):
@@ -278,7 +278,7 @@ def test_hiperlink_excel_usa_https_nativo_aceito_pelo_excel(tmp_path, vaga):
         [(vaga(titulo="Auxiliar CPD", link=url, data_publicacao="hoje"), 90, "compatível")],
         [], tmp_path / "https_nativo.xlsx",
     )
-    celula = load_workbook(salvo)["Vagas"]["I2"]
+    celula = load_workbook(salvo)["Vagas"]["E2"]
     assert celula.value == url
     assert celula.hyperlink.target == url
     assert celula.hyperlink.target.startswith(("http://", "https://"))
@@ -302,7 +302,7 @@ def test_link_direto_para_netvagas_nao_vira_hyperlink(tmp_path, vaga):
     )
     destino = exportar.salvar_excel([(v, 80, "compatível")], [], tmp_path / "bloqueio.xlsx")
     ws = load_workbook(destino)["Vagas"]
-    assert ws["I2"].hyperlink is None
+    assert ws["E2"].hyperlink is None
 
 
 
@@ -317,7 +317,7 @@ def test_link_netvagas_recebido_da_jooble_nao_vira_hyperlink(tmp_path, vaga):
         data_publicacao="hoje",
     )
     destino = exportar.salvar_excel([(item, 80, "Resultado retornado pela Jooble")], [], tmp_path / "jooble_netvagas.xlsx")
-    celula = load_workbook(destino)["Vagas"]["I2"]
+    celula = load_workbook(destino)["Vagas"]["E2"]
     assert celula.hyperlink is None
     ps1 = destino.with_name("abrir_links_chrome_jooble_netvagas.ps1").read_text(encoding="utf-8-sig")
     assert url not in ps1

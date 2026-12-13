@@ -50,9 +50,10 @@ _AMARELO = PatternFill(start_color="FFEB9C", end_color="FFEB9C", fill_type="soli
 _VERMELHO = PatternFill(start_color="FFC7CE", end_color="FFC7CE", fill_type="solid")
 _AZUL_CLARO = PatternFill(start_color="DDEBF7", end_color="DDEBF7", fill_type="solid")
 
+# Padrão definido pelo Leo (2026-12-13): Link na coluna E.
 _COLUNAS = [
-    "Pontuação (%)", "Nova", "Cargo / Título", "Empresa", "Cidade",
-    "Publicada em", "Fonte", "Motivo (IA)", "Link", "Classificação",
+    "Pontuação (%)", "Nova", "Cargo / Título", "Empresa", "Link",
+    "Cidade", "Publicada em", "Fonte", "Motivo (IA)", "Classificação",
     "Data confirmada?", "Base da pontuação", "Situação da nota",
     "Por que nesta posição",
 ]
@@ -145,11 +146,11 @@ def _linha_vaga(
         "sim" if id(vaga) in novas else "",
         _texto_seguro_excel(getattr(vaga, "titulo", "")),
         _texto_seguro_excel(getattr(vaga, "empresa", "")),
+        "",  # coluna E: o hyperlink é aplicado abaixo
         _texto_seguro_excel(getattr(vaga, "cidade", "")),
         _texto_seguro_excel(getattr(vaga, "data_publicacao", "")),
         _texto_seguro_excel(getattr(vaga, "fonte", "")),
         _texto_seguro_excel(motivo_exibido),
-        "",  # o hyperlink é aplicado abaixo
         categoria,
         "Sim" if data_confirmada else "Não confirmada",
         base_pontuacao,
@@ -173,12 +174,12 @@ def _preencher_aba(
         )
         ws.append(valores if incluir_categoria else valores[:9])
         linha = ws.max_row
-        _colocar_link(ws.cell(row=linha, column=9), link)
+        _colocar_link(ws.cell(row=linha, column=5), link)
         nota = ws.cell(row=linha, column=1)
         nota.alignment = Alignment(horizontal="center", vertical="center")
         nota.fill = _VERDE if item[1] >= 80 else (_AMARELO if item[1] >= 50 else _VERMELHO)
         ws.cell(row=linha, column=2).alignment = Alignment(horizontal="center")
-        ws.cell(row=linha, column=8).alignment = Alignment(wrap_text=True, vertical="top")
+        ws.cell(row=linha, column=9).alignment = Alignment(wrap_text=True, vertical="top")
         if incluir_categoria:
             ws.cell(row=linha, column=14).alignment = Alignment(wrap_text=True, vertical="top")
         if incluir_categoria:
@@ -187,7 +188,7 @@ def _preencher_aba(
         ws.row_dimensions[linha].height = 42
 
     larguras = {
-        1: 14, 2: 8, 3: 50, 4: 26, 5: 22, 6: 21, 7: 18, 8: 60, 9: 62,
+        1: 14, 2: 8, 3: 50, 4: 26, 5: 62, 6: 22, 7: 21, 8: 18, 9: 60,
         10: 25, 11: 18, 12: 34, 13: 30, 14: 52,
     }
     for indice, largura in larguras.items():
@@ -912,18 +913,18 @@ def _preencher_aba_em_worksheet(
         )
         ws.append(valores)
         linha = ws.max_row
-        _colocar_link(ws.cell(row=linha, column=9), link)
+        _colocar_link(ws.cell(row=linha, column=5), link)
         nota = ws.cell(row=linha, column=1)
         nota.alignment = Alignment(horizontal="center", vertical="center")
         nota.fill = _VERDE if item[1] >= 80 else (_AMARELO if item[1] >= 50 else _VERMELHO)
         ws.cell(row=linha, column=2).alignment = Alignment(horizontal="center")
-        ws.cell(row=linha, column=8).alignment = Alignment(wrap_text=True, vertical="top")
+        ws.cell(row=linha, column=9).alignment = Alignment(wrap_text=True, vertical="top")
         ws.cell(row=linha, column=14).alignment = Alignment(wrap_text=True, vertical="top")
         ws.cell(row=linha, column=10).fill = _AZUL_CLARO
         ws.cell(row=linha, column=11).alignment = Alignment(horizontal="center")
         ws.row_dimensions[linha].height = 42
     larguras = {
-        1: 14, 2: 8, 3: 50, 4: 26, 5: 22, 6: 21, 7: 18, 8: 60, 9: 62,
+        1: 14, 2: 8, 3: 50, 4: 26, 5: 62, 6: 22, 7: 21, 8: 18, 9: 60,
         10: 25, 11: 18, 12: 34, 13: 30, 14: 52,
     }
     for indice, largura in larguras.items():
