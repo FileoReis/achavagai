@@ -167,7 +167,7 @@ def test_exporta_todo_o_universo_e_identifica_notas_locais(tmp_path, vaga):
     assert "não comparável" in todas["Estoquista"][12].lower()
     assert todas["Auxiliar de CPD"][12] == "Atingiu a nota mínima"
     assert "Não comparável" in todas["Atendente de Loja"][12]
-    assert wb["Vagas"].auto_filter.ref.startswith("A1:M")
+    assert wb["Vagas"].auto_filter.ref.startswith("A1:N")  # + coluna "Por que nesta posição"
 
 
 def test_atalho_chrome_usa_um_registro_json_por_linha_e_selecao_escalar(tmp_path, vaga):

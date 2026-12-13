@@ -54,6 +54,7 @@ _COLUNAS = [
     "Pontuação (%)", "Nova", "Cargo / Título", "Empresa", "Cidade",
     "Publicada em", "Fonte", "Motivo (IA)", "Link", "Classificação",
     "Data confirmada?", "Base da pontuação", "Situação da nota",
+    "Por que nesta posição",
 ]
 
 
@@ -153,6 +154,7 @@ def _linha_vaga(
         "Sim" if data_confirmada else "Não confirmada",
         base_pontuacao,
         situacao_nota,
+        _texto_seguro_excel(getattr(vaga, "explicacao_ranking", "") or ""),
     ]
     return valores, categoria, data_confirmada, getattr(vaga, "link", "")
 
@@ -178,13 +180,15 @@ def _preencher_aba(
         ws.cell(row=linha, column=2).alignment = Alignment(horizontal="center")
         ws.cell(row=linha, column=8).alignment = Alignment(wrap_text=True, vertical="top")
         if incluir_categoria:
+            ws.cell(row=linha, column=14).alignment = Alignment(wrap_text=True, vertical="top")
+        if incluir_categoria:
             ws.cell(row=linha, column=10).fill = _AZUL_CLARO
             ws.cell(row=linha, column=11).alignment = Alignment(horizontal="center")
         ws.row_dimensions[linha].height = 42
 
     larguras = {
         1: 14, 2: 8, 3: 50, 4: 26, 5: 22, 6: 21, 7: 18, 8: 60, 9: 62,
-        10: 25, 11: 18, 12: 34, 13: 30,
+        10: 25, 11: 18, 12: 34, 13: 30, 14: 52,
     }
     for indice, largura in larguras.items():
         if indice <= len(colunas):
@@ -914,17 +918,18 @@ def _preencher_aba_em_worksheet(
         nota.fill = _VERDE if item[1] >= 80 else (_AMARELO if item[1] >= 50 else _VERMELHO)
         ws.cell(row=linha, column=2).alignment = Alignment(horizontal="center")
         ws.cell(row=linha, column=8).alignment = Alignment(wrap_text=True, vertical="top")
+        ws.cell(row=linha, column=14).alignment = Alignment(wrap_text=True, vertical="top")
         ws.cell(row=linha, column=10).fill = _AZUL_CLARO
         ws.cell(row=linha, column=11).alignment = Alignment(horizontal="center")
         ws.row_dimensions[linha].height = 42
     larguras = {
         1: 14, 2: 8, 3: 50, 4: 26, 5: 22, 6: 21, 7: 18, 8: 60, 9: 62,
-        10: 25, 11: 18, 12: 34, 13: 30,
+        10: 25, 11: 18, 12: 34, 13: 30, 14: 52,
     }
     for indice, largura in larguras.items():
         ws.column_dimensions[get_column_letter(indice)].width = largura
     ws.freeze_panes = "A2"
-    ws.auto_filter.ref = f"A1:M{max(ws.max_row, 1)}"
+    ws.auto_filter.ref = f"A1:N{max(ws.max_row, 1)}"
 
 
 def _preparar_links_excel_windows(ranking: list, mensagens: list) -> None:

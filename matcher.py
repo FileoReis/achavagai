@@ -28,6 +28,7 @@ from sklearn.metrics.pairwise import cosine_similarity
 
 import config
 import ia
+from qualidade import ajuste_qualidade
 from filtros import normalizar_texto
 
 # Muda sempre que as regras do prompt abaixo mudarem. Entra na chave do cache de
@@ -504,6 +505,21 @@ def _selecionar_candidatas_com_representatividade(vagas_pontuadas: list[tuple], 
     return _ordem_representativa(vagas_pontuadas)[:top_n]
 
 
+
+def _com_qualidade(itens: list[tuple], contexto: dict | None) -> list[tuple]:
+    """Aplica o ajuste de qualidade do anúncio (qualidade.py) às notas e guarda
+    a explicação em vaga.explicacao_ranking. Não reordena: quem chama ordena."""
+    ajustados = []
+    for vaga, nota, motivo in itens:
+        delta, explicacao = ajuste_qualidade(vaga, contexto)
+        try:
+            vaga.explicacao_ranking = explicacao
+            vaga.ordem_qualidade = float(nota) + delta
+        except Exception:
+            pass
+        ajustados.append((vaga, nota, motivo))
+    return ajustados
+
 def ranquear_detalhado(
     texto_curriculo: str,
     vagas: list,
@@ -534,9 +550,10 @@ def ranquear_detalhado(
     if not vagas_pontuadas:
         return resultado
     if not ia.provedor_disponivel():
-        resultado.ranking_completo = [
-            (vaga, nota, MOTIVO_SEM_IA) for vaga, nota, _motivo in vagas_pontuadas
-        ]
+        resultado.ranking = _com_qualidade(
+            [(vaga, nota, MOTIVO_SEM_IA) for vaga, nota, _motivo in vagas_pontuadas], contexto)
+        resultado.ranking.sort(key=lambda item: getattr(item[0], 'ordem_qualidade', item[1]), reverse=True)
+        resultado.ranking_completo = list(resultado.ranking)
         return resultado
 
     # 1) Decide quais vagas entram na avaliação: as que já têm nota em cache entram
@@ -607,16 +624,18 @@ def ranquear_detalhado(
     fora = {id(vaga) for vaga, _ in resultado.eliminadas}
     if not resultado.usou_ia:
         # IA falhou em tudo: mantém o ranking local para a tela e para o Excel.
-        resultado.ranking = [
+        resultado.ranking = _com_qualidade([
             (vaga, nota, MOTIVO_SEM_IA)
             for vaga, nota, _motivo in vagas_pontuadas if id(vaga) not in fora
-        ]
+        ], contexto)
+        resultado.ranking.sort(key=lambda item: getattr(item[0], 'ordem_qualidade', item[1]), reverse=True)
         resultado.ranking_completo = list(resultado.ranking)
         resultado.erro = resultado.erro or ia.ultimo_erro
         return resultado
 
     # Vagas com nota da IA/cache primeiro (da maior para a menor); as sem nota por último.
-    final.sort(key=lambda item: (item[2] != MOTIVO_SEM_IA, item[1]), reverse=True)
+    final = _com_qualidade(final, contexto)
+    final.sort(key=lambda item: (item[2] != MOTIVO_SEM_IA, getattr(item[0], 'ordem_qualidade', item[1])), reverse=True)
     resultado.ranking = final
 
     # A planilha recebe TODO o universo que passou pelos filtros rígidos. Para quem
@@ -627,12 +646,20 @@ def ranquear_detalhado(
     for vaga, nota_local, _motivo_local in vagas_pontuadas:
         if id(vaga) in fora:
             continue
-        nota, motivo = notas_por_id.get(
-            id(vaga), (nota_local, MOTIVO_SEM_IA)
-        )
+        if id(vaga) in notas_por_id:
+            nota, motivo = notas_por_id[id(vaga)]
+        else:
+            delta, explicacao = ajuste_qualidade(vaga, contexto)
+            try:
+                vaga.explicacao_ranking = explicacao
+                vaga.ordem_qualidade = float(nota_local) + delta
+            except Exception:
+                pass
+            nota = nota_local
+            motivo = MOTIVO_SEM_IA
         completo.append((vaga, nota, motivo))
     # IA/cache primeiro, pontuação local depois; nota decrescente dentro de cada grupo.
-    completo.sort(key=lambda item: (item[2] == MOTIVO_SEM_IA, -item[1]))
+    completo.sort(key=lambda item: (item[2] == MOTIVO_SEM_IA, -getattr(item[0], 'ordem_qualidade', item[1])))
     resultado.ranking_completo = completo
     return resultado
 
