@@ -144,11 +144,22 @@ class Historico:
 
     # -- cache de notas da IA ---------------------------------------------------
 
+    @staticmethod
+    def _hash_conteudo(vaga) -> str:
+        base = "\x1f".join([
+            str(getattr(vaga, "titulo", "") or ""),
+            str(getattr(vaga, "descricao", "") or "")[:4000],
+        ])
+        return hashlib.sha256(base.encode("utf-8")).hexdigest()[:16]
+
     def nota_em_cache(self, vaga, chave_contexto: str) -> tuple[float, str] | None:
         if not self.usar_cache:
             return None
         avaliacao = (self.vagas.get(chave_da_vaga(vaga)) or {}).get("avaliacao")
         if not isinstance(avaliacao, dict) or avaliacao.get("ctx") != chave_contexto:
+            return None
+        # Se o anúncio mudou desde a avaliação, a nota antiga não vale mais.
+        if avaliacao.get("conteudo") and avaliacao["conteudo"] != self._hash_conteudo(vaga):
             return None
         data = self._data(avaliacao.get("data"))
         if not data or (self.hoje - data).days > self.validade_dias:
@@ -166,4 +177,5 @@ class Historico:
                 "nota": round(float(nota), 1),
                 "motivo": motivo,
                 "data": self.hoje.isoformat(),
+                "conteudo": self._hash_conteudo(vaga),
             }

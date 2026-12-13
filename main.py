@@ -958,8 +958,11 @@ def _executar(args) -> None:
                     if args.sem_analise_profunda or int(_cfg("QUANTIDADE_ANALISE_PROFUNDA", 25)) <= 0:
                         return
                     status.update("[magenta]Lendo a descrição completa das melhores candidatas...[/magenta]")
+                    from cache_local import CacheDescricoes
+
                     estatisticas = descricoes.enriquecer_descricoes(
                         vagas_para_ia,
+                        cache=CacheDescricoes(BASE_DIR / _cfg("CACHE_DESCRICOES_ARQUIVO", ".achavagai_cache_descricoes.json")),
                         ao_avancar=lambda feitas, total: status.update(
                             f"[magenta]Lendo a descrição completa das vagas ({feitas}/{total})...[/magenta]"
                         ),

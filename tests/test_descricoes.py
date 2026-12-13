@@ -226,7 +226,7 @@ def test_enriquece_so_vagas_com_pouca_descricao_ate_o_limite(vaga, sem_espera):
         baixar=lambda url: (abertas.append(url), TEXTO_LONGO)[1],
     )
     assert abertas == ["https://a0.com.br/v", "https://a2.com.br/v", "https://a3.com.br/v"]
-    assert estatisticas == {"tentadas": 3, "enriquecidas": 3, "falhas": 0, "ignoradas": 0, "datas": 0}
+    assert estatisticas == {"tentadas": 3, "enriquecidas": 3, "falhas": 0, "ignoradas": 0, "datas": 0, "do_cache": 0}
     assert vagas[0].descricao == TEXTO_LONGO and vagas[1].descricao == "x" * 500 and vagas[4].descricao == ""
 
 

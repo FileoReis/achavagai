@@ -224,3 +224,10 @@ FILTRAR_POR_HABILITACAO = True
 # projeto. Notas em cache valem por este número de dias.
 HISTORICO_ARQUIVO = ".achavagai_historico.json"
 CACHE_VALIDADE_DIAS = 14
+
+# Cache em disco das descrições buscadas na análise profunda (texto público do
+# anúncio, indexado pelo hash do link). Evita baixar a mesma página de novo a
+# cada execução. Para desativar: CACHE_DESCRICOES_ATIVO = False.
+CACHE_DESCRICOES_ATIVO = True
+CACHE_DESCRICOES_TTL_DIAS = 7
+CACHE_DESCRICOES_ARQUIVO = ".achavagai_cache_descricoes.json"

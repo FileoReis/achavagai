@@ -380,6 +380,7 @@ def enriquecer_descricoes(
     hosts_ignorados: tuple[str, ...] | None = None,
     baixar: Callable[[str], str | tuple[str, str]] | None = None,
     ao_avancar: Callable[[int, int], None] | None = None,
+    cache=None,
 ) -> dict:
     """Busca a descrição completa das vagas que vieram com pouco texto, na ordem
     recebida, até `limite` páginas. Só substitui a descrição quando a nova é maior, e
@@ -391,13 +392,21 @@ def enriquecer_descricoes(
     atraso = float(atraso if atraso is not None else _cfg("DESCRICAO_DELAY_SECONDS", 1.0))
     ignorados = tuple(h.lower() for h in (hosts_ignorados if hosts_ignorados is not None
                                           else _cfg("HOSTS_SEM_ANALISE_PROFUNDA", ())))
-    estatisticas = {"tentadas": 0, "enriquecidas": 0, "falhas": 0, "ignoradas": 0, "datas": 0}
+    estatisticas = {"tentadas": 0, "enriquecidas": 0, "falhas": 0, "ignoradas": 0, "datas": 0, "do_cache": 0}
     if limite <= 0:
         return estatisticas
 
-    if baixar is None:
+    baixar_real = baixar is None
+    if baixar_real:
         sessao = requests.Session()
         baixar = lambda url: buscar_pagina(url, sessao)  # noqa: E731
+    if cache is None and baixar_real:
+        try:
+            from cache_local import CacheDescricoes
+
+            cache = CacheDescricoes()
+        except Exception:
+            cache = None
 
     alvo = [v for v in vagas if len(getattr(v, "descricao", "") or "") < minimo and getattr(v, "link", "")]
     ultimo_acesso: dict[str, float] = {}
@@ -406,6 +415,18 @@ def enriquecer_descricoes(
             break
         if _host_ignorado(vaga.link, ignorados):
             estatisticas["ignoradas"] += 1
+            continue
+
+        em_cache = cache.obter(vaga.link) if cache else None
+        if em_cache:
+            texto_cache, data_cache = em_cache
+            if data_cache and not (getattr(vaga, "data_publicacao", "") or "").strip():
+                vaga.data_publicacao = data_cache
+                estatisticas["datas"] += 1
+            if len(texto_cache) > len(getattr(vaga, "descricao", "") or ""):
+                vaga.descricao = texto_cache
+                estatisticas["enriquecidas"] += 1
+            estatisticas["do_cache"] += 1
             continue
 
         host = (urlsplit(vaga.link).hostname or "").lower()
@@ -430,6 +451,10 @@ def enriquecer_descricoes(
         if texto and len(texto) > len(getattr(vaga, "descricao", "") or ""):
             vaga.descricao = texto
             estatisticas["enriquecidas"] += 1
+            if cache:
+                cache.guardar(vaga.link, texto, data)
         else:
             estatisticas["falhas"] += 1
+    if cache:
+        cache.salvar()
     return estatisticas
