@@ -111,6 +111,8 @@ def _card(item: tuple, termos_busca, perfil, novas: set[int], job_id: str, cidad
     data_tipo = "confirmada"
     data_label = _data_label(data, idade)
     motivo_texto, base = _texto_nota(str(motivo or ""))
+    explicacao = str(getattr(vaga, "explicacao_ranking", "") or "").strip()
+    explicacao_html = (f'<p class="rank-explanation"><span class="note-label">POR QUE NESTA POSIÇÃO</span> {_esc(explicacao)}</p>' if explicacao else "")
     try:
         nota = max(0, min(100, float(pontuacao)))
     except (TypeError, ValueError):
@@ -127,13 +129,13 @@ def _card(item: tuple, termos_busca, perfil, novas: set[int], job_id: str, cidad
         detalhe = (
             '<details class="job-details"><summary>Ver descrição e análise</summary>'
             f'<div class="description-text">{_esc(descricao_curta)}</div>{aviso_corte}'
-            f'<div class="analysis-note"><span class="note-label">ANÁLISE DE COMPATIBILIDADE</span><p>{_esc(motivo_texto)}</p></div>'
+            f'<div class="analysis-note"><span class="note-label">ANÁLISE DE COMPATIBILIDADE</span><p>{_esc(motivo_texto)}</p>{explicacao_html}</div>'
             '</details>'
         )
     else:
         detalhe = (
             '<details class="job-details"><summary>Ver análise de compatibilidade</summary>'
-            f'<div class="analysis-note"><span class="note-label">ANÁLISE DE COMPATIBILIDADE</span><p>{_esc(motivo_texto)}</p></div>'
+            f'<div class="analysis-note"><span class="note-label">ANÁLISE DE COMPATIBILIDADE</span><p>{_esc(motivo_texto)}</p>{explicacao_html}</div>'
             '</details>'
         )
 
@@ -154,14 +156,14 @@ def _card(item: tuple, termos_busca, perfil, novas: set[int], job_id: str, cidad
     if link:
         actions = (
             f'<a class="action-primary" href="{url_attr}" target="_blank" rel="noopener noreferrer">'
-            'Ver oportunidade <span aria-hidden="true">↗</span></a>'
+            'Candidatar-se <span aria-hidden="true">↗</span></a>'
             f'<button class="action-secondary copy-link" type="button" data-link="{url_attr}">Copiar link</button>'
         )
     else:
         actions = '<span class="no-link">Link não disponível</span>'
 
     card = f'''<article class="opportunity-card" data-job-id="{_esc(job_id)}" data-url="{url_attr}" data-company="{_esc(empresa)}" data-city="{_esc(cidade)}" data-source="{_esc(fonte)}" data-category="{_esc(categoria)}" data-date="{data_tipo}"
-      data-age="{idade if idade is not None else 999999}" data-distance="{distancia_attr}" data-distance-band="{_esc(faixa_distancia(distancia))}" data-score="{nota:.2f}" data-title="{_esc(titulo)}" data-salary="{_esc(salario)}" data-has-salary="{'1' if salario else '0'}" data-modality="{_esc(modalidade)}" data-search="{_esc(busca)}">
+      data-age="{idade if idade is not None else 999999}" data-distance="{distancia_attr}" data-distance-band="{_esc(faixa_distancia(distancia))}" data-score="{nota:.2f}" data-title="{_esc(titulo)}" data-salary="{_esc(salario)}" data-nova="{'1' if is_nova else '0'}" data-has-salary="{'1' if salario else '0'}" data-modality="{_esc(modalidade)}" data-search="{_esc(busca)}">
       <div class="card-accent"></div>
       <div class="opportunity-inner">
         <div class="opportunity-top">
@@ -187,7 +189,7 @@ def _card(item: tuple, termos_busca, perfil, novas: set[int], job_id: str, cidad
           {('<span><i class="meta-symbol">◈</i>' + _esc(modalidade) + '</span>') if modalidade != 'Não informada' else ''}
         </div>
         <div class="card-footer">
-          <div class="card-indicators">{base_badge}{'<span class="new-label">NOVA</span>' if is_nova else ''}</div>
+          <div class="card-indicators">{base_badge}{'<span class="new-label">NOVA · desde a última busca</span>' if is_nova else ''}</div>
           <div class="card-actions">{actions}</div>
         </div>
         <div class="career-actions" data-job-actions="{_esc(job_id)}">
@@ -454,6 +456,8 @@ def gerar_html(
     <select id="salary-filter" class="field" aria-label="Filtrar por salário"><option value="">Com ou sem salário informado</option><option value="yes">Somente com salário</option><option value="no">Sem salário informado</option></select>
     <select id="status-filter" class="field" aria-label="Filtrar por acompanhamento"><option value="">Todas as etapas</option><option>Encontrada</option><option>Quero me candidatar</option><option>Candidatura enviada</option><option>Aguardando resposta</option><option>Entrevista agendada</option><option>Aprovado</option><option>Recusado</option><option>Arquivada</option></select>
     <select id="sort" class="field" aria-label="Ordenar vagas"><option value="score">Maior pontuação primeiro</option><option value="date">Mais recentes primeiro</option><option value="title">Cargo A–Z</option></select>
+    <select id="score-filter" class="field" aria-label="Filtrar por pontuação"><option value="">Todas as pontuações</option><option value="80">Nota 80+</option><option value="60">Nota 60+</option><option value="40">Nota 40+</option></select>
+    <label class="favorite-filter"><input id="new-filter" type="checkbox"> Só novas desde a última busca</label>
     <label class="favorite-filter"><input id="favorite-filter" type="checkbox"> Apenas favoritas</label>
     <button id="clear-filters" class="field clear-filters" type="button">Limpar filtros</button>
   </div>
@@ -481,13 +485,13 @@ def gerar_html(
   const cards=Array.from(list.querySelectorAll('.opportunity-card'));
   const originalOrder=new Map(cards.map((card,index)=>[card,index]));
   const search=document.getElementById('search'), source=document.getElementById('source'), sort=document.getElementById('sort');
-  const sortCompact=document.getElementById('sort-compact'), statusFilter=document.getElementById('status-filter'), cityFilter=document.getElementById('city-filter'), distanceFilter=document.getElementById('distance-filter'), modalityFilter=document.getElementById('modality-filter'), salaryFilter=document.getElementById('salary-filter'), favoriteFilter=document.getElementById('favorite-filter');
+  const sortCompact=document.getElementById('sort-compact'), statusFilter=document.getElementById('status-filter'), cityFilter=document.getElementById('city-filter'), distanceFilter=document.getElementById('distance-filter'), modalityFilter=document.getElementById('modality-filter'), salaryFilter=document.getElementById('salary-filter'), favoriteFilter=document.getElementById('favorite-filter'), scoreFilter=document.getElementById('score-filter'), newFilter=document.getElementById('new-filter');
   const count=document.getElementById('resultCount');
   let category='all', serverMode=false;
   const selectedCompare=new Set();
   const uiKey='achavagai-painel-preferencias-v1';
   function saveUiPreferences(){{
-    try{{localStorage.setItem(uiKey,JSON.stringify({{query:search.value,source:source.value,city:cityFilter.value,distance:distanceFilter.value,modality:modalityFilter.value,salary:salaryFilter.value,status:statusFilter.value,favorite:favoriteFilter.checked,sort:sort.value,category}}));}}catch(e){{}}
+    try{{localStorage.setItem(uiKey,JSON.stringify({{query:search.value,source:source.value,city:cityFilter.value,distance:distanceFilter.value,modality:modalityFilter.value,salary:salaryFilter.value,status:statusFilter.value,favorite:favoriteFilter.checked,score:scoreFilter.value,novas:newFilter.checked,sort:sort.value,category}}));}}catch(e){{}}
   }}
   function restoreUiPreferences(){{
     try{{
@@ -496,7 +500,7 @@ def gerar_html(
       search.value=String(saved.query||'').slice(0,180);
       setOption(source,saved.source||'');setOption(cityFilter,saved.city||'');setOption(distanceFilter,saved.distance||'');
       setOption(modalityFilter,saved.modality||'');setOption(salaryFilter,saved.salary||'');setOption(statusFilter,saved.status||'');
-      setOption(sort,saved.sort||'score');sortCompact.value=sort.value;favoriteFilter.checked=!!saved.favorite;
+      setOption(sort,saved.sort||'score');sortCompact.value=sort.value;favoriteFilter.checked=!!saved.favorite;setOption(scoreFilter,saved.score||'');newFilter.checked=!!saved.novas;
       if(['all','Pesquisa direta','Compatível com currículo','Alternativa'].includes(saved.category))category=saved.category;
       document.querySelectorAll('.tab[data-category]').forEach(x=>x.classList.toggle('active',x.dataset.category===category));
     }}catch(e){{}}
@@ -586,15 +590,17 @@ def gerar_html(
       const okModality=!modalityFilter.value||card.dataset.modality===modalityFilter.value;
       const okSalary=!salaryFilter.value||(salaryFilter.value==='yes'?card.dataset.hasSalary==='1':card.dataset.hasSalary==='0');
       const okFavorite=!favoriteFilter.checked||!!state.favorite;
-      const show=okCat&&okSource&&okText&&okStatus&&okCity&&okDistance&&okModality&&okSalary&&okFavorite;card.classList.toggle('hidden',!show);if(show)visible++;
+      const okScore=!scoreFilter.value||Number(card.dataset.score)>=Number(scoreFilter.value);
+      const okNova=!newFilter.checked||card.dataset.nova==='1';
+      const show=okCat&&okSource&&okText&&okStatus&&okCity&&okDistance&&okModality&&okSalary&&okFavorite&&okScore&&okNova;card.classList.toggle('hidden',!show);if(show)visible++;
     }});
     count.textContent=`Exibindo ${{visible}} de ${{cards.length}} oportunidades`;
   }}
   document.querySelectorAll('.tab[data-category]').forEach(btn=>btn.addEventListener('click',()=>{{category=btn.dataset.category;document.querySelectorAll('.tab[data-category]').forEach(x=>x.classList.toggle('active',x===btn));apply();saveUiPreferences();}}));
-  [search,source,statusFilter,cityFilter,distanceFilter,modalityFilter,salaryFilter,favoriteFilter].forEach(el=>{{el.addEventListener('input',()=>{{apply();saveUiPreferences();}});el.addEventListener('change',()=>{{apply();saveUiPreferences();}});}});
+  [search,source,statusFilter,cityFilter,distanceFilter,modalityFilter,salaryFilter,favoriteFilter,scoreFilter,newFilter].forEach(el=>{{el.addEventListener('input',()=>{{apply();saveUiPreferences();}});el.addEventListener('change',()=>{{apply();saveUiPreferences();}});}});
   function ordenar(mode){{cards.sort((a,b)=>{{if(mode==='title')return a.dataset.title.localeCompare(b.dataset.title,'pt-BR');if(mode==='date')return Number(a.dataset.age)-Number(b.dataset.age);return Number(b.dataset.score)-Number(a.dataset.score)||originalOrder.get(a)-originalOrder.get(b);}}).forEach(c=>list.appendChild(c));apply();}}
   sort.addEventListener('change',()=>{{sortCompact.value=sort.value;ordenar(sort.value);saveUiPreferences();}});sortCompact.addEventListener('change',()=>{{sort.value=sortCompact.value;ordenar(sortCompact.value);saveUiPreferences();}});
-  document.getElementById('clear-filters').addEventListener('click',()=>{{search.value='';source.value='';statusFilter.value='';cityFilter.value='';distanceFilter.value='';modalityFilter.value='';salaryFilter.value='';favoriteFilter.checked=false;category='all';document.querySelectorAll('.tab[data-category]').forEach(x=>x.classList.toggle('active',x.dataset.category==='all'));apply();saveUiPreferences();}});
+  document.getElementById('clear-filters').addEventListener('click',()=>{{search.value='';source.value='';statusFilter.value='';cityFilter.value='';distanceFilter.value='';modalityFilter.value='';salaryFilter.value='';favoriteFilter.checked=false;scoreFilter.value='';newFilter.checked=false;category='all';document.querySelectorAll('.tab[data-category]').forEach(x=>x.classList.toggle('active',x.dataset.category==='all'));apply();saveUiPreferences();}});
   document.querySelectorAll('.map-point[data-city]').forEach(point=>{{
     const selectCity=()=>{{cityFilter.value=point.dataset.city;apply();saveUiPreferences();document.getElementById('jobList').scrollIntoView({{behavior:'smooth',block:'start'}});}};
     point.addEventListener('click',selectCity);

@@ -29,6 +29,12 @@ python main.py curriculo.pdf --sim --cidade "Rio de Janeiro" --cargo "Auxiliar d
 
 Python 3.11 ou superior.
 
+## Novidades (12/12/2026)
+
+- Ranking com ajuste de qualidade do anúncio e explicação "Por que nesta posição" no HTML e no Excel.
+- Cache em disco das descrições da análise profunda (TTL configurável, `CACHE_DESCRICOES_*` no `config.py`).
+- Relatório HTML com filtros por pontuação e "só novas", e botão "Candidatar-se" em cada vaga.
+
 ## 2. Modelos Gemini e três chaves
 
 O padrão é **Gemini 3.8 Flash**, com nível de raciocínio `high`. É a opção Flash de maior capacidade disponível na configuração padrão. Se falhar repetidamente por instabilidade/indisponibilidade ou falta de acesso, o sistema tenta `gemini-3.5-flash-lite`. O modelo 3.6 Flash não faz mais parte da lista padrão.

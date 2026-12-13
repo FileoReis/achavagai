@@ -233,3 +233,20 @@ def test_html_nao_exibe_link_netvagas_mesmo_se_chamado_diretamente():
 
     assert _url_segura("https://www.netvagas.com.br/empresa/anuncios/vaga/123") == ""
     assert _url_segura("https://br.jooble.org/desc/123") == "https://br.jooble.org/desc/123"
+
+
+def test_painel_tem_filtro_score_so_novas_candidatar_e_explicacao(tmp_path, vaga):
+    v = vaga(titulo="Motorista B", empresa="ACME", cidade="Nova Iguaçu",
+             data_publicacao="hoje", link="https://example.com/vaga",
+             descricao="Entregas urbanas.", fonte="Portal A", termo_busca="Motorista")
+    v.explicacao_ranking = "Qualidade do anúncio (+5 pts): salário informado."
+    destino = gerar_html([(v, 88, "Boa aderência.")], tmp_path / "vagas.html",
+                         novas={id(v)}, termos_busca=["Motorista"],
+                         metadata={"cidade": "Nova Iguaçu", "uf": "RJ"})
+    texto = destino.read_text(encoding="utf-8")
+    assert 'id="score-filter"' in texto and "Nota 80+" in texto
+    assert 'id="new-filter"' in texto and "Só novas desde a última busca" in texto
+    assert 'data-nova="1"' in texto
+    assert "NOVA · desde a última busca" in texto
+    assert "Candidatar-se" in texto
+    assert "POR QUE NESTA POSIÇÃO" in texto and "salário informado" in texto

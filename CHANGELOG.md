@@ -1,3 +1,10 @@
+## 12/12/2026 — Qualidade do ranking, cache de descrições e filtros no relatório
+
+- **Ranking**: novo ajuste determinístico de qualidade do anúncio (`qualidade.py`, ±12 pts só na posição, sem alterar a nota exibida): penaliza vaga sem salário, sem cidade ou com descrição curta; premia cargo batendo com o termo buscado, CNH compatível, cidade da busca/perto e descrição completa. Cada vaga ganha a explicação "Por que nesta posição", exibida no HTML e em coluna própria no Excel.
+- **Cache**: descrições da análise profunda ficam em cache em disco (`.achavagai_cache_descricoes.json`, ignorado pelo git; TTL de 7 dias em `CACHE_DESCRICOES_TTL_DIAS`, desativável com `CACHE_DESCRICOES_ATIVO = False`). Só texto público do anúncio, indexado pelo hash do link. A nota da IA em cache agora é invalidada se o conteúdo do anúncio mudar (hash de título+descrição).
+- **Relatório HTML**: filtros rápidos por faixa de pontuação (40+/60+/80+) e "Só novas desde a última busca" (selo NOVA mais claro), além do botão direto "Candidatar-se" no cartão da vaga. Filtros por cidade e fonte já existiam e foram mantidos.
+- Testes: 616 aprovados (eram 607).
+
 ## 02/12/2026 — Consultor de carreira baseado em evidências
 
 - Novo módulo `consultor.py`: matriz de requisitos, evidências, lacunas e pontuação determinística, sem permitir que a IA sobrescreva score ou incompatibilidades.
