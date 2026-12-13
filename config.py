@@ -129,6 +129,9 @@ SITES_ATIVOS = {
     "infojobs": True,
     "empregare": True,
     "empregando_brasil": True,
+    "trabalhabrasil": True,  # portal gratuito, busca cargo + cidade na URL
+    "bne": True,  # Banco Nacional de Empregos, gratuito; JSON embutido na página
+    "catho": True,  # candidatura gratuita desde 2021; plano pago é só destaque
     "gupy": True,  # API JSON pública do portal; experimental e monitorada
     "jooble": True,  # requer JOOBLE_API_KEY no .env
     "riovagas": True,

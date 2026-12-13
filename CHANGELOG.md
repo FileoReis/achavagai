@@ -1,3 +1,11 @@
+## 13/12/2026 — Novas fontes: Trabalha Brasil, BNE e Catho
+
+- **Trabalha Brasil** (`scrapers/trabalha_brasil.py`): portal gratuito, cartões `article.job-card` com empresa, cidade e data relativa ("Últimos 3 dias" vira "há 3 dias"). A URL é cidade antes do cargo; o padrão inverso responde mas ignora a cidade.
+- **BNE — Banco Nacional de Empregos** (`scrapers/bne.py`): portal gratuito; os anúncios vêm em JSON embutido (`#jobInfoLocal`) com empresa, bairro, cidade/UF, data de publicação, descrição e salário médio. Empresa confidencial não vira nome de empresa, e anúncio antigo é descartado pelo filtro de idade usando a data real.
+- **Catho** (`scrapers/catho.py`): candidatura gratuita desde 2021 (plano pago é destaque do currículo); cartões `data-offer-item` com empresa, cidade, salário e data de publicação sem ano, convertida para ISO.
+- Todas ativas por padrão em `SITES_ATIVOS` (`trabalhabrasil`, `bne`, `catho`), conferidas ao vivo em 13/12/2026 buscando Auxiliar Administrativo e Motorista em Nova Iguaçu (15, 20 e 20 vagas na primeira página).
+- Testes: 636 aprovados (eram 627).
+
 ## 13/12/2026 — Busca por sinônimos do cargo
 
 - **Famílias de cargos** (`intencao_busca.py`): o cargo completo agora ativa os sinônimos — antes só o termo exato ("CPD", "Motorista") ativava, e "Auxiliar de CPD" caía na correspondência literal da frase, descartando "Operador de CPD". Famílias: CPD (inclui "operador de sistemas"), administrativo (auxiliar/assistente, dois gêneros, "auxiliar de escritório"), motorista e informática. CPD continua sem confundir com PCD.

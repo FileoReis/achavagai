@@ -13,7 +13,8 @@ Fluxo:
   2. Pergunta/confirma os filtros de busca (cidade, bairro, palavra-chave, que
      aceita várias separadas por vírgula, e nº de dias).
   3. Busca vagas em Vagas.com, InfoJobs, Empregare, Empregando Brasil, Gupy,
-     Jooble (se configurado) e portais regionais. Indeed e LinkedIn ficam desativados
+     Jooble (se configurado), Trabalha Brasil, BNE, Catho e portais regionais.
+     Indeed e LinkedIn ficam desativados
      por padrão e são oferecidos como buscas manuais. Cada fonte mostra seu diagnóstico.
   4. Remove duplicadas, descarta vagas antigas (quando há data), de outros estados
      e fora da nota mínima. Ranqueia por aderência ao currículo: IA quando disponível
@@ -93,6 +94,9 @@ try:
         buscar_vagas_empregando_brasil,
         buscar_vagas_jooble,
         buscar_vagas_gupy,
+        buscar_vagas_trabalha_brasil,
+        buscar_vagas_bne,
+        buscar_vagas_catho,
     )
     from scrapers.diagnostico import limpar_todos as limpar_diagnosticos, obter as obter_diagnostico, listar as listar_diagnosticos
     ERRO_SCRAPERS: ImportError | None = None
@@ -101,6 +105,7 @@ except ImportError as _erro:
     buscar_vagas_indeed = buscar_vagas_infojobs = buscar_vagas_linkedin = None
     buscar_vagas_todos_wordpress = buscar_vagas_vagas_com = None
     buscar_vagas_empregare = buscar_vagas_empregando_brasil = buscar_vagas_jooble = buscar_vagas_gupy = None
+    buscar_vagas_trabalha_brasil = buscar_vagas_bne = buscar_vagas_catho = None
     limpar_diagnosticos = obter_diagnostico = listar_diagnosticos = None
 
 console = Console()
@@ -435,6 +440,9 @@ def _montar_fontes(filtros: dict) -> list[tuple[str, object]]:
         ("empregando_brasil", "Empregando Brasil", buscar_vagas_empregando_brasil),
         ("gupy", "Gupy", buscar_vagas_gupy),
         ("jooble", "Jooble", buscar_vagas_jooble),
+        ("trabalhabrasil", "Trabalha Brasil", buscar_vagas_trabalha_brasil),
+        ("bne", "BNE", buscar_vagas_bne),
+        ("catho", "Catho", buscar_vagas_catho),
     ):
         if SITES_ATIVOS.get(chave) and funcao is not None:
             fontes.append((nome, lambda termo, f=funcao: f(termo, cidade)))

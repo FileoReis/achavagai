@@ -8,6 +8,9 @@ from .empregare import buscar_vagas_empregare
 from .empregando_brasil import buscar_vagas_empregando_brasil
 from .jooble import buscar_vagas_jooble
 from .gupy import buscar_vagas_gupy
+from .trabalha_brasil import buscar_vagas_trabalha_brasil
+from .bne import buscar_vagas_bne
+from .catho import buscar_vagas_catho
 
 __all__ = [
     "Vaga",
@@ -20,4 +23,7 @@ __all__ = [
     "buscar_vagas_empregando_brasil",
     "buscar_vagas_jooble",
     "buscar_vagas_gupy",
+    "buscar_vagas_trabalha_brasil",
+    "buscar_vagas_bne",
+    "buscar_vagas_catho",
 ]
