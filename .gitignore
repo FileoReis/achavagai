@@ -1,0 +1,17 @@
+# Segredos e dados pessoais — nunca versionar
+.env
+*.pdf
+!tests/fixtures/*.pdf
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+
+# Saídas e diagnósticos gerados
+diagnosticos/
+*.xlsx
+*.html
+!tests/fixtures/*.html
+.achavagai_*.json
