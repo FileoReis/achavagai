@@ -78,7 +78,7 @@ from historico import Historico, chave_do_contexto
 from matcher import MOTIVO_SEM_IA, PROMPT_VERSAO, ranquear_detalhado, ranquear_por_similaridade
 from mensagem import gerar_mensagens_top
 from resume_parser import CurriculoInvalido, analisar_curriculo
-from intencao_busca import filtrar_por_intencao
+from intencao_busca import aliases_por_termo, filtrar_por_intencao
 
 # A pasta scrapers/ tem um módulo por site. Se ela não estiver ao lado deste arquivo,
 # o programa avisa com clareza em vez de mostrar um erro técnico.
@@ -445,19 +445,77 @@ def _montar_fontes(filtros: dict) -> list[tuple[str, object]]:
 
 def _buscar_na_fonte(nome: str, funcao, termos: list[str]) -> dict:
     """Roda todos os termos em UM site, um de cada vez (para respeitar a pausa entre
-    requisições do mesmo site). Um erro no site não derruba a busca nos outros."""
+    requisições do mesmo site). Um erro no site não derruba a busca nos outros.
+
+    Além dos termos digitados, consulta sinônimos do cargo (ex.: "Operador de
+    CPD" para quem procurou "Auxiliar de CPD"), porque vários portais fazem
+    busca literal e o anúncio com outro nome para a mesma função não aparece.
+    O sinônimo mais provável de cada cargo roda sempre; os demais só entram se
+    a fonte ainda tiver poucas vagas relevantes, para não multiplicar as
+    requisições (na Jooble, cada consulta consome a cota diária gratuita).
+    A vaga encontrada por sinônimo continua marcada com o termo original em
+    ``termo_busca`` (o agrupamento por cargo não se fragmenta) e guarda a
+    consulta que a achou em ``termo_consulta``.
+    """
     inicio = time.monotonic()
     vagas, por_termo, erros = [], {}, []
-    for termo in termos:
+    consultas_feitas = 0
+
+    def consultar(consulta: str, termo_original: str) -> bool:
+        nonlocal consultas_feitas
+        consultas_feitas += 1
         try:
-            achadas = list(funcao(termo) or [])
+            achadas = list(funcao(consulta) or [])
         except Exception as erro:  # um scraper quebrado (site mudou) não pode parar tudo
             erros.append(f"{erro.__class__.__name__}: {erro}")
-            continue
+            return False
         for vaga in achadas:
-            vaga.termo_busca = termo
-        por_termo[termo or "(sem palavra-chave)"] = len(achadas)
-        vagas += achadas
+            vaga.termo_busca = termo_original
+            vaga.termo_consulta = consulta
+        por_termo[consulta or "(sem palavra-chave)"] = len(achadas)
+        vagas.extend(achadas)
+        return True
+
+    for termo in termos:
+        consultar(termo, termo)
+
+    sinonimos: list[list[str]] = []
+    if _cfg("EXPANDIR_BUSCA_COM_SINONIMOS", True) and any(termos):
+        sinonimos = aliases_por_termo(termos)
+    # Se todas as consultas originais falharam, a fonte está fora do ar ou
+    # bloqueada: insistir com sinônimos só gastaria tempo e cota.
+    fonte_respondeu = consultas_feitas > len(erros)
+    teto_sinonimos = None
+    if nome == "Jooble":
+        teto_sinonimos = int(_cfg("JOOBLE_MAX_CONSULTAS_SINONIMOS", 6))
+    sinonimos_feitos = 0
+
+    def consultar_sinonimos(leva: list[tuple[str, str]]) -> None:
+        nonlocal sinonimos_feitos
+        for alias, termo_original in leva:
+            if teto_sinonimos is not None and sinonimos_feitos >= teto_sinonimos:
+                return
+            sinonimos_feitos += 1
+            consultar(alias, termo_original)
+
+    if sinonimos and fonte_respondeu:
+        # Primeira leva: o sinônimo mais provável de cada cargo, sempre.
+        primeira = [(lista[0], termos[i]) for i, lista in enumerate(sinonimos) if lista]
+        consultar_sinonimos(primeira)
+        # Segunda leva: os demais sinônimos, alternando entre os cargos para
+        # nenhum dominar, só se a fonte ainda tiver poucas vagas relevantes.
+        restantes = [lista[1:] for lista in sinonimos]
+        if any(restantes):
+            relevantes, _ = filtrar_por_intencao(remover_duplicadas(list(vagas)), termos)
+            minimo = int(_cfg("EXPANSAO_MINIMO_RELEVANTES_POR_FONTE", 8))
+            if len(relevantes) < minimo:
+                segunda = []
+                for posicao in range(max(len(lista) for lista in restantes)):
+                    for i, lista in enumerate(restantes):
+                        if posicao < len(lista):
+                            segunda.append((lista[posicao], termos[i]))
+                consultar_sinonimos(segunda)
+
     # Uma mesma vaga pode aparecer em várias buscas do mesmo portal quando o
     # usuário informa vários cargos. Exibe e devolve a contagem já deduplicada.
     vagas = remover_duplicadas(vagas)
@@ -599,6 +657,14 @@ def buscar_todas_vagas(filtros: dict) -> list:
 
     paralelo = bool(_cfg("BUSCA_PARALELA", True)) and len(fontes) > 1
     rotulo = ", ".join(t or "(sem palavra-chave)" for t in termos)
+    if _cfg("EXPANDIR_BUSCA_COM_SINONIMOS", True):
+        primeiros = [lista[0] for lista in aliases_por_termo(termos) if lista]
+        if primeiros:
+            console.print(
+                "[dim]Sinônimos do cargo também consultados: "
+                + escape(", ".join(primeiros))
+                + " (e outros, se a fonte vier com poucas vagas).[/dim]"
+            )
     with console.status(f"[cyan]Buscando em {len(fontes)} fonte(s): {escape(rotulo)}...[/cyan]"):
         if paralelo:
             pool = ThreadPoolExecutor(max_workers=len(fontes))

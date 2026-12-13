@@ -20,6 +20,9 @@ class Vaga:
     descricao: str
     fonte: str
     termo_busca: str = ""
+    # Consulta que encontrou a vaga; pode ser um sinônimo do termo_busca
+    # (ex.: termo "Auxiliar de CPD", consulta "Operador de CPD").
+    termo_consulta: str = ""
 
     def to_dict(self) -> dict:
         return asdict(self)

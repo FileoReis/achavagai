@@ -1,3 +1,10 @@
+## 13/12/2026 — Busca por sinônimos do cargo
+
+- **Famílias de cargos** (`intencao_busca.py`): o cargo completo agora ativa os sinônimos — antes só o termo exato ("CPD", "Motorista") ativava, e "Auxiliar de CPD" caía na correspondência literal da frase, descartando "Operador de CPD". Famílias: CPD (inclui "operador de sistemas"), administrativo (auxiliar/assistente, dois gêneros, "auxiliar de escritório"), motorista e informática. CPD continua sem confundir com PCD.
+- **Consulta expandida nos portais**: cada fonte também é consultada pelo sinônimo mais provável de cada cargo, sempre; os demais sinônimos só entram se a fonte ainda tiver poucas vagas relevantes (`EXPANSAO_MINIMO_RELEVANTES_POR_FONTE`), e a Jooble tem teto de consultas sinônimas para proteger a cota diária (`JOOBLE_MAX_CONSULTAS_SINONIMOS`). Fonte que falhou em todas as consultas originais não recebe sinônimos. Desativável com `EXPANDIR_BUSCA_COM_SINONIMOS = False`.
+- A vaga achada por sinônimo mantém o termo original em `termo_busca` (agrupamento por cargo intacto) e guarda a consulta em `termo_consulta`.
+- Testes: 627 aprovados (eram 616).
+
 ## 12/12/2026 — Qualidade do ranking, cache de descrições e filtros no relatório
 
 - **Ranking**: novo ajuste determinístico de qualidade do anúncio (`qualidade.py`, ±12 pts só na posição, sem alterar a nota exibida): penaliza vaga sem salário, sem cidade ou com descrição curta; premia cargo batendo com o termo buscado, CNH compatível, cidade da busca/perto e descrição completa. Cada vaga ganha a explicação "Por que nesta posição", exibida no HTML e em coluna própria no Excel.

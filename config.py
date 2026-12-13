@@ -98,6 +98,20 @@ CARGOS_COMUNS = [
 JOOBLE_RESULTADOS_POR_PAGINA = 30  # tamanho padrão escolhido para cada página
 JOOBLE_MAX_PAGINAS_POR_TERMO = 3  # 3 páginas x 30 = até 90 resultados por termo
 
+# Expansão da busca por sinônimos do cargo (intencao_busca.aliases_por_termo).
+# Vários portais fazem busca literal: quem procura "Auxiliar de CPD" não acha
+# o anúncio "Operador de CPD" sem consultar também esse termo. A expansão roda
+# em duas levas por fonte: primeiro o sinônimo mais provável de cada cargo,
+# sempre; depois os demais, só se a fonte ainda tiver poucas vagas relevantes
+# (menos que EXPANSAO_MINIMO_RELEVANTES_POR_FONTE). Assim a cobertura aumenta
+# sem multiplicar as requisições quando a fonte já respondeu bem.
+EXPANDIR_BUSCA_COM_SINONIMOS = True
+EXPANSAO_MINIMO_RELEVANTES_POR_FONTE = 8
+# Teto de consultas sinônimas na Jooble por execução (cada uma pode paginar
+# até JOOBLE_MAX_PAGINAS_POR_TERMO requisições da cota diária gratuita).
+# Com 3 cargos: 3 termos + até 6 sinônimos = no máximo 27 requisições.
+JOOBLE_MAX_CONSULTAS_SINONIMOS = 6
+
 # VagasRio: se a pesquisa nativa WordPress vier vazia/sem cartões, tenta a API
 # pública padrão do WordPress (/wp-json/wp/v2/posts). Se o site a desativar, o
 # diagnóstico registra o status e a coleta segue sem tentar contornar bloqueios.
