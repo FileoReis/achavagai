@@ -1060,7 +1060,7 @@ def _executar(args) -> None:
             console.print(f"\n[bold magenta]Analisando vagas com IA ({nome_provedor}). Isso pode levar alguns instantes...[/bold magenta]")
             with console.status("[magenta]Avaliando aderência ao currículo...[/magenta]") as status:
                 def analise_profunda(vagas_para_ia: list) -> None:
-                    if args.sem_analise_profunda or int(_cfg("QUANTIDADE_ANALISE_PROFUNDA", 25)) <= 0:
+                    if args.sem_analise_profunda or int(_cfg("QUANTIDADE_ANALISE_PROFUNDA", 60)) <= 0:
                         return
                     status.update("[magenta]Lendo a descrição completa das melhores candidatas...[/magenta]")
                     from cache_local import CacheDescricoes

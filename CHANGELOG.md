@@ -1,3 +1,9 @@
+## 14/12/2026 — IA avalia 60 vagas, com reposição das eliminadas
+
+- `IA_TOP_ANALISE` de 30 para **60** (6 lotes de 10) e `QUANTIDADE_ANALISE_PROFUNDA` de 25 para **60**, para a descrição completa acompanhar.
+- **Reposição em levas**: vaga eliminada depois da leitura da página (data velha, CNH) não gasta mais a vaga da IA — a próxima candidata da fila entra no lugar. Na execução real que motivou isto, 30 vagas com 11 eliminadas viraram só 19 avaliadas; agora o limite é de vagas efetivamente avaliadas.
+- Testes: 640 aprovados (eram 638).
+
 ## 14/12/2026 — Menu final aceita as opções 1-5
 
 - **Correção (relatada em execução real)**: o painel final listava as opções 1-5, mas o prompt só aceitava [B]; digitar 2 para abrir a planilha encerrava o programa sem fazer nada. Agora 1-5 funcionam direto no prompt (2 abre a planilha, 3 o painel, 4 a pasta, 1/5/B abrem a Central), opção inválida repergunta em vez de encerrar, e depois de abrir planilha/painel/pasta o menu volta.

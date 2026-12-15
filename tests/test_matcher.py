@@ -342,3 +342,27 @@ def test_ranking_completo_exclui_vaga_reprovada_apos_leitura(vaga, com_ia):
     titulos = [v.titulo for v, _nota, _motivo in resultado.ranking_completo]
     assert "Vaga boa" in titulos
     assert "Vaga encerrada" not in titulos
+
+
+def test_vaga_eliminada_depois_da_leitura_e_reposta_pela_proxima_da_fila(vaga, com_ia, monkeypatch):
+    # Execução real: IA_TOP_ANALISE=30, 11 eliminadas após ler a página,
+    # só 19 avaliadas. A eliminada não pode gastar a vaga da IA.
+    monkeypatch.setattr(config, "IA_TOP_ANALISE", 10)
+    vagas = vagas_de(vaga, 25)
+    eliminadas_titulos = {v.titulo for v in vagas[:4]}
+
+    def eliminatoria(v):
+        return "publicada há 59 dias" if v.titulo in eliminadas_titulos else None
+
+    resultado = matcher.ranquear_detalhado(CURRICULO, vagas, eliminatoria=eliminatoria)
+    assert resultado.avaliadas_ia == 10
+    assert resultado.enviadas_ia == 10
+    assert len(resultado.eliminadas) == 4
+    assert resultado.fora_do_limite == 25 - 10 - 4
+    titulos_avaliados = {item[0].titulo for item in resultado.ranking}
+    assert not (titulos_avaliados & eliminadas_titulos)
+
+
+def test_limite_padrao_da_ia_e_60():
+    assert config.IA_TOP_ANALISE == 60
+    assert config.QUANTIDADE_ANALISE_PROFUNDA == 60

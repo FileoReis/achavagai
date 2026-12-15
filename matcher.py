@@ -544,7 +544,7 @@ def ranquear_detalhado(
       aplicada DEPOIS da análise profunda, porque só então a descrição completa (e a CNH
       que ela exige) chegou. As descartadas ficam em `ResultadoRanking.eliminadas`.
     """
-    top_n = int(top_n if top_n is not None else _cfg("IA_TOP_ANALISE", 30))
+    top_n = int(top_n if top_n is not None else _cfg("IA_TOP_ANALISE", 60))
     vagas_pontuadas = ranquear_por_similaridade(texto_curriculo, vagas)
     resultado = ResultadoRanking(ranking=vagas_pontuadas)
     if not vagas_pontuadas:
@@ -559,31 +559,40 @@ def ranquear_detalhado(
     # 1) Decide quais vagas entram na avaliação: as que já têm nota em cache entram
     #    de graça; as novas entram até o limite top_n.
     reaproveitadas: dict[int, tuple[float, str]] = {}
-    para_avaliar: list[tuple] = []
+    candidatas: list[tuple] = []
     for item in _ordem_representativa(vagas_pontuadas):
         vaga = item[0]
         em_cache = cache_get(vaga) if cache_get else None
         if em_cache:
             reaproveitadas[id(vaga)] = em_cache
-        elif len(para_avaliar) < top_n:
-            para_avaliar.append(item)
+        else:
+            candidatas.append(item)
     resultado.do_cache = len(reaproveitadas)
-    resultado.enviadas_ia = len(para_avaliar)
-    resultado.fora_do_limite = len(vagas_pontuadas) - len(reaproveitadas) - len(para_avaliar)
 
-    # 2) Análise profunda (descrições completas) só para as que vão para a IA.
-    if para_avaliar and antes_da_ia:
-        antes_da_ia([item[0] for item in para_avaliar])
-    if para_avaliar and eliminatoria:
-        mantidas = []
-        for item in para_avaliar:
-            motivo = eliminatoria(item[0])
+    # 2) Análise profunda + eliminatória em levas, repondo as vagas eliminadas.
+    #    Antes, top_n=30 com 11 eliminadas depois da leitura da página virava
+    #    só 19 avaliadas: a vaga eliminada gastava a vaga da IA. Agora a
+    #    próxima candidata da fila entra no lugar, até completar top_n ou
+    #    acabarem as candidatas.
+    para_avaliar: list[tuple] = []
+    proxima = 0
+    while len(para_avaliar) < top_n and proxima < len(candidatas):
+        faltam = top_n - len(para_avaliar)
+        leva = candidatas[proxima:proxima + faltam]
+        proxima += len(leva)
+        if antes_da_ia:
+            antes_da_ia([item[0] for item in leva])
+        for item in leva:
+            motivo = eliminatoria(item[0]) if eliminatoria else None
             if motivo:
                 resultado.eliminadas.append((item[0], motivo))
             else:
-                mantidas.append(item)
-        para_avaliar = mantidas
-        resultado.enviadas_ia = len(para_avaliar)
+                para_avaliar.append(item)
+    resultado.enviadas_ia = len(para_avaliar)
+    resultado.fora_do_limite = (
+        len(vagas_pontuadas) - len(reaproveitadas)
+        - len(para_avaliar) - len(resultado.eliminadas)
+    )
 
     # 3) Avalia em lotes pequenos.
     tamanho = max(1, int(_cfg("IA_TAMANHO_LOTE", 10)))

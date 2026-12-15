@@ -25,8 +25,10 @@ DESCRICAO_DELAY_SECONDS = 1.0
 
 # Quantas vagas (as melhores colocadas na pré-análise) recebem busca da descrição
 # completa antes do ranking final. Números maiores = análise mais profunda, porém
-# mais lenta (cada vaga extra = 1 requisição HTTP a mais).
-QUANTIDADE_ANALISE_PROFUNDA = 25
+# mais lenta (cada vaga extra = 1 requisição HTTP a mais, com cache de 7 dias).
+# Acompanha IA_TOP_ANALISE: descrição completa é o que permite à IA e às regras
+# (data, CNH) julgarem a vaga de verdade.
+QUANTIDADE_ANALISE_PROFUNDA = 60
 
 # Se True, mostra mensagens técnicas de falha de requisição (para depuração).
 # Deixe False para uma saída mais limpa no dia a dia.
@@ -198,8 +200,11 @@ MODELO_PREFERIDO_ARQUIVO = ".achavagai_modelo.json"
 
 # Quantas vagas (as melhores da pré-análise por texto) vão para a IA avaliar, e
 # quantas vagas por chamada. Lotes menores = respostas mais confiáveis e, se um
-# lote falhar, os outros continuam valendo.
-IA_TOP_ANALISE = 30
+# lote falhar, os outros continuam valendo. Com 60 vagas são 6 chamadas por
+# execução; vagas eliminadas depois da leitura da página (data velha, CNH) são
+# repostas pela próxima da fila, então o limite é de vagas efetivamente
+# avaliadas, não de vagas tentadas. Se a cota gratuita apertar, baixe para 30.
+IA_TOP_ANALISE = 60
 IA_TAMANHO_LOTE = 10
 
 # Pausa (segundos) entre uma chamada de IA e a seguinte, para respeitar o limite

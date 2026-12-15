@@ -387,7 +387,7 @@ def enriquecer_descricoes(
     só preenche `data_publicacao` quando a vaga veio sem data.
     `baixar(url)` devolve o texto, ou (texto, data) (os testes usam as duas formas).
     Devolve estatísticas: {"tentadas", "enriquecidas", "falhas", "ignoradas", "datas"}."""
-    limite = int(limite if limite is not None else _cfg("QUANTIDADE_ANALISE_PROFUNDA", 25))
+    limite = int(limite if limite is not None else _cfg("QUANTIDADE_ANALISE_PROFUNDA", 60))
     minimo = int(minimo_caracteres if minimo_caracteres is not None else _cfg("DESCRICAO_MINIMA_CARACTERES", 400))
     atraso = float(atraso if atraso is not None else _cfg("DESCRICAO_DELAY_SECONDS", 1.0))
     ignorados = tuple(h.lower() for h in (hosts_ignorados if hosts_ignorados is not None
