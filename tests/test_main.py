@@ -660,3 +660,31 @@ def test_execucao_interativa_abre_configuracoes_quando_chrome_nao_e_padrao(tmp_p
 
     assert chamadas == ["settings"]
     assert "Selecione Google Chrome e defina-o para HTTP e HTTPS" in tela.getvalue()
+
+
+def test_menu_final_opcao_2_abre_planilha_e_opcao_invalida_repergunta(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    import io
+
+    bat = tmp_path / "abrir_links_chrome_resultado.bat"
+    ps1 = tmp_path / "abrir_links_chrome_resultado.ps1"
+    xlsx = tmp_path / "resultado.xlsx"
+    html = tmp_path / "resultado.html"
+    for arquivo in (bat, ps1, xlsx, html):
+        arquivo.write_text("teste", encoding="utf-8")
+
+    aberta = []
+    respostas = iter(["9", "2", ""])
+    tela = io.StringIO()
+    monkeypatch.setattr(main, "console", Console(file=tela, width=200, color_system=None))
+    monkeypatch.setattr(main.console, "input", lambda prompt: next(respostas))
+    monkeypatch.setattr(main.sys, "stdin", SimpleNamespace(isatty=lambda: True))
+    monkeypatch.setattr(main.sys, "platform", "win32")
+    monkeypatch.setattr(main.os, "startfile", lambda caminho: aberta.append(caminho), raising=False)
+    monkeypatch.setattr(main, "obter_status_protocolo_windows", lambda: (True, "Chrome padrão"))
+
+    main._mostrar_central_resultados(xlsx, html, SimpleNamespace(sim=False))
+
+    assert aberta == [str(xlsx)]
+    assert "Opção não reconhecida" in tela.getvalue()
+    assert "Planilha aberta" in tela.getvalue()

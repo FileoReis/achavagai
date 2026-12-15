@@ -198,18 +198,44 @@ def _mostrar_central_resultados(salvo: Path, html_salvo: Path | None, args) -> N
         console.print("[bold yellow]Dê dois cliques no arquivo .BAT acima para abrir o menu de resultados.[/bold yellow]")
         return
 
-    resposta = console.input("\n[bold yellow]Digite [B] + Enter para abrir a Central agora, ou apenas Enter para encerrar: [/bold yellow]")
-    if resposta.strip().casefold() == "b":
+    # O painel acima lista as opções 1-5, então elas funcionam aqui também,
+    # sem obrigar a abrir a Central primeiro. Antes só [B] era aceito e quem
+    # digitava 2 (planilha) via o programa encerrar sem fazer nada.
+    alvos = {
+        "1": (atalho_bat, "Central de resultados aberta em uma nova janela. Escolha o número da vaga nela."),
+        "2": (salvo, "Planilha aberta."),
+        "3": (Path(html_salvo) if html_salvo else None, "Painel visual aberto no navegador."),
+        "4": (salvo.parent, "Pasta da pesquisa aberta."),
+        "5": (atalho_bat, "Central de resultados aberta em uma nova janela. A ajuda fica na opção 5 dela."),
+        "b": (atalho_bat, "Central de resultados aberta em uma nova janela."),
+    }
+    while True:
+        resposta = console.input(
+            "\n[bold yellow]Digite 1-5, [B] para a Central, ou apenas Enter para encerrar: [/bold yellow]"
+        ).strip().casefold()
+        if resposta in ("", "0"):
+            return
+        if resposta not in alvos:
+            console.print("[yellow]Opção não reconhecida. Digite 1, 2, 3, 4, 5, B ou Enter para encerrar.[/yellow]")
+            continue
+        alvo, confirmacao = alvos[resposta]
+        if alvo is None or not Path(alvo).exists():
+            console.print("[yellow]Esse arquivo não foi gerado nesta pesquisa.[/yellow]")
+            continue
         iniciar = getattr(os, "startfile", None)
         if sys.platform == "win32" and callable(iniciar):
             try:
-                iniciar(str(atalho_bat))
-                console.print("[bold green]Central de resultados aberta em uma nova janela.[/bold green]")
+                iniciar(str(alvo))
+                console.print(f"[bold green]{confirmacao}[/bold green]")
             except OSError as erro:
-                console.print(f"[red]Não consegui abrir o .BAT automaticamente: {escape(str(erro)[:220])}[/red]")
-                console.print("[yellow]Abra-o manualmente com dois cliques no Explorador de Arquivos.[/yellow]")
+                console.print(f"[red]Não consegui abrir automaticamente: {escape(str(erro)[:220])}[/red]")
+                console.print(f"[yellow]Abra manualmente: {escape(str(alvo))}[/yellow]")
+                return
         else:
-            console.print("[yellow]A abertura automática está disponível no Windows. Execute o .BAT manualmente neste sistema.[/yellow]")
+            console.print(f"[yellow]A abertura automática está disponível no Windows. Abra manualmente: {escape(str(alvo))}[/yellow]")
+            return
+        if resposta in ("1", "5", "b"):
+            return  # a Central assume daqui; 2/3/4 voltam ao menu
 
 
 def _resolver_pasta_saida(args) -> Path:
@@ -784,6 +810,11 @@ def exibir_resultados(ranking: list, top_n: int, novas: set[int] | None = None) 
             escape(motivo or "-"),
         )
     console.print(tabela)
+    console.print(
+        "[dim]A ordem considera também a qualidade do anúncio e a cidade, "
+        "por isso uma nota um pouco menor pode aparecer antes de outra maior. "
+        "A explicação de cada posição está na planilha e no painel.[/dim]"
+    )
 
     console.print("\n[bold]Links para candidatura:[/bold]")
     for i, (vaga, _pontuacao, _motivo) in enumerate(ranking[:top_n], start=1):

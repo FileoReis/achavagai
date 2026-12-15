@@ -179,7 +179,14 @@ def compilar_intencoes(termos: list[str] | tuple[str, ...]) -> list[Intencao]:
         especiais = _PADROES_ESPECIAIS.get(familia) if familia else None
         if especiais:
             # CPD não tem busca compacta/prefixal: isso preserva a diferença CPD/PCD.
-            resultado.append(Intencao(original, especiais, compacto=()))
+            # Administrativo aceita título concatenado ("AssistenteAdministrativoI",
+            # visto em anúncio real), que a regex com \b não reconhece.
+            compactos = (
+                "auxiliaradministrativo", "auxiliaradministrativa",
+                "assistenteadministrativo", "assistenteadministrativa",
+                "auxiliardeescritorio", "assistentedeescritorio",
+            ) if familia == "administrativo" else ()
+            resultado.append(Intencao(original, especiais, compacto=compactos))
             continue
         tokens = [t for t in canonico.split() if len(t) > 1]
         if not tokens:

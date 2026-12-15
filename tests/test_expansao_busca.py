@@ -138,3 +138,9 @@ def test_expansao_desativada_volta_a_busca_literal(monkeypatch):
     busca, consultas = _fonte_que_registra({})
     main._buscar_na_fonte("Portal teste", busca, ["Auxiliar de CPD"])
     assert consultas == ["Auxiliar de CPD"]
+
+
+def test_titulo_concatenado_assistente_administrativo_e_reconhecido():
+    # Título real descartado numa execução: "AssistenteAdministrativoI V027817".
+    intencoes = compilar_intencoes(["Auxiliar Administrativo"])
+    assert vaga_corresponde(vaga("AssistenteAdministrativoI  V027817"), intencoes)

@@ -1,3 +1,10 @@
+## 14/12/2026 — Menu final aceita as opções 1-5
+
+- **Correção (relatada em execução real)**: o painel final listava as opções 1-5, mas o prompt só aceitava [B]; digitar 2 para abrir a planilha encerrava o programa sem fazer nada. Agora 1-5 funcionam direto no prompt (2 abre a planilha, 3 o painel, 4 a pasta, 1/5/B abrem a Central), opção inválida repergunta em vez de encerrar, e depois de abrir planilha/painel/pasta o menu volta.
+- Título concatenado "AssistenteAdministrativoI" (anúncio real descartado) passa a ser reconhecido pela família administrativo.
+- A tabela Top ganha nota explicando que a ordem considera qualidade do anúncio e cidade, por isso uma nota menor pode vir antes de outra maior.
+- Testes: 638 aprovados (eram 636).
+
 ## 13/12/2026 — Novas fontes: Trabalha Brasil, BNE e Catho
 
 - **Trabalha Brasil** (`scrapers/trabalha_brasil.py`): portal gratuito, cartões `article.job-card` com empresa, cidade e data relativa ("Últimos 3 dias" vira "há 3 dias"). A URL é cidade antes do cargo; o padrão inverso responde mas ignora a cidade.
