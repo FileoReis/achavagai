@@ -70,8 +70,10 @@ from filtros import (
     filtrar_encerradas,
     filtrar_por_data,
     filtrar_por_regiao,
+    filtrar_vagas_pcd,
     idade_em_dias,
     motivo_de_encerramento,
+    motivo_vaga_pcd,
     remover_duplicadas,
 )
 from habilitacao import filtrar_por_habilitacao, motivo_de_eliminacao
@@ -1013,11 +1015,29 @@ def _executar(args) -> None:
             _gerar_painel_vazio(args, filtros, perfil, termos_intencao)
             sys.exit(0)
 
+    if _cfg("FILTRAR_VAGAS_PCD", True):
+        vagas, vagas_pcd = filtrar_vagas_pcd(vagas)
+        if vagas_pcd:
+            console.print(
+                f"[dim]{len(vagas_pcd)} vaga(s) exclusiva(s) para pessoas com deficiência (PCD) "
+                "foram descartadas.[/dim]"
+            )
+            for vaga_pcd, _motivo in vagas_pcd[:3]:
+                console.print(f"[dim]  • {escape((vaga_pcd.titulo or '')[:85])}[/dim]")
+        if not vagas:
+            console.print("[red]Todas as vagas encontradas eram exclusivas PCD.[/red]")
+            _gerar_painel_vazio(args, filtros, perfil, termos_intencao)
+            sys.exit(0)
+
     def regra_depois_da_leitura(vaga) -> str | None:
         """Regras que podem mudar depois de ler a página da vaga: a descrição completa pode
         revelar a CNH exigida, e a página costuma ter a data de publicação (e o prazo)."""
         if usar_filtro_cnh:
             motivo = motivo_de_eliminacao(vaga, perfil.cnh)
+            if motivo:
+                return motivo
+        if _cfg("FILTRAR_VAGAS_PCD", True):
+            motivo = motivo_vaga_pcd(vaga)
             if motivo:
                 return motivo
         if dias_maximo:

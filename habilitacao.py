@@ -167,9 +167,17 @@ _CARGOS_QUE_EXIGEM = (
 )
 
 
+# No título, "Motorista CNH E" é categoria E mesmo sem a palavra "categoria" e
+# sem lista: título não tem frase em que o E seja a conjunção "e". A letra precisa
+# estar maiúscula e isolada ("CNH E", "CNH A - ..."), senão "CNH exigida" casaria.
+_CNH_TITULO_RE = re.compile(r"\bCNH\s*(?:categoria\s*)?([A-E](?:[B-E])?)(?![A-Za-zÀ-ÿ0-9])")
+
+
 def _exigencias_do_texto(titulo: str, descricao: str) -> list[Exigencia]:
     texto = f"{titulo}\n{descricao[:_TRECHO_DESCRICAO]}"
     achadas = []
+    for m in _CNH_TITULO_RE.finditer(titulo or ""):
+        achadas.append(Exigencia(frozenset(_separar(m.group(1))), False, "texto"))
     for gatilho in _GATILHO_RE.finditer(texto):
         janela = texto[gatilho.end(): gatilho.end() + 28].split("\n")[0]
         lido = _ler_categorias(janela, _TOKEN_SOZINHO_RE)

@@ -189,3 +189,15 @@ def test_remover_duplicadas_bloqueia_netvagas_mesmo_quando_fonte_e_jooble(vaga):
         link="https://netvagas.com.br/vaga/jooble-1",
     )
     assert filtros.remover_duplicadas([item]) == []
+
+
+def test_vaga_pcd_exclusiva_e_descartada_mas_cpd_fica(vaga):
+    pcd_titulo = vaga(titulo="Assistente Administrativo - Rio de Janeiro/RJ (PCD)")
+    pcd_desc = vaga(titulo="Auxiliar Administrativo",
+                    descricao="VAGA EXCLUSIVA PARA PESSOAS COM DEFICIÊNCIA. Rotinas administrativas.")
+    cpd = vaga(titulo="Operador de CPD – Rede de Supermercados")
+    inclusiva = vaga(titulo="Auxiliar Administrativo",
+                     descricao="Vaga também aberta para pessoas com deficiência (PCD).")
+    validas, descartadas = filtros.filtrar_vagas_pcd([pcd_titulo, pcd_desc, cpd, inclusiva])
+    assert validas == [cpd, inclusiva]
+    assert [v for v, _ in descartadas] == [pcd_titulo, pcd_desc]

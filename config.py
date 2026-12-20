@@ -242,6 +242,11 @@ FILTRAR_VAGAS_ENCERRADAS = True
 # currículo cita a sua categoria; sem isso, a IA e você decidem.
 FILTRAR_POR_HABILITACAO = True
 
+# Descarta vagas exclusivas para pessoas com deficiência (PCD no título ou
+# "vaga exclusiva para pessoas com deficiência" na descrição). Vaga que apenas
+# aceita PCD continua. Não confundir PCD com CPD.
+FILTRAR_VAGAS_PCD = True
+
 # Histórico local (vagas já vistas + notas da IA em cache). Fica na pasta do
 # projeto. Notas em cache valem por este número de dias.
 HISTORICO_ARQUIVO = ".achavagai_historico.json"

@@ -1,3 +1,9 @@
+## 19/12/2026 — Descarte de CNH fora de A/B/AB e de vagas PCD exclusivas
+
+- "Motorista CNH E" no título agora é reconhecido como exigência de categoria E e descartado para quem tem AB (antes o E sozinho só valia em lista, para não confundir com a conjunção "e" na descrição; no título não há essa ambiguidade).
+- Novo filtro `FILTRAR_VAGAS_PCD` (ligado): descarta vaga com PCD no título ou "exclusiva para pessoas com deficiência" na descrição, inclusive depois da leitura da página. Vaga que apenas aceita PCD continua, e CPD não é confundido com PCD.
+- Testes: 642 aprovados (eram 640).
+
 ## 14/12/2026 — IA avalia 60 vagas, com reposição das eliminadas
 
 - `IA_TOP_ANALISE` de 30 para **60** (6 lotes de 10) e `QUANTIDADE_ANALISE_PROFUNDA` de 25 para **60**, para a descrição completa acompanhar.

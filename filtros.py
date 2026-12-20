@@ -322,6 +322,46 @@ def filtrar_encerradas(vagas: list, hoje: date | None = None) -> tuple[list, lis
 
 
 # ---------------------------------------------------------------------------
+# Vagas exclusivas para pessoas com deficiência (PCD)
+# ---------------------------------------------------------------------------
+
+# PCD no título ("Assistente Administrativo (PCD)", "Vaga PCD") ou exclusividade
+# escrita na descrição. Não confundir com CPD (centro de processamento de dados):
+# são siglas diferentes e o \b garante a palavra inteira. Vaga que apenas aceita
+# PCD ("também para PCD", "inclusiva") NÃO é descartada: só a exclusiva.
+_PCD_TITULO_RE = re.compile(r"\bpcd\b")
+_PCD_EXCLUSIVA_RE = re.compile(
+    r"(exclusiv\w*\s+(para\s+)?(pessoas?\s+com\s+deficiencia|pcd)"
+    r"|vaga\s+(afirmativa|exclusiva|destinada)\s+(para\s+)?(pessoas?\s+com\s+deficiencia|pcd)"
+    r"|somente\s+(para\s+)?(pessoas?\s+com\s+deficiencia|pcd)"
+    r"|destinada\s+a\s+pessoas?\s+com\s+deficiencia)"
+)
+
+
+def motivo_vaga_pcd(vaga) -> str | None:
+    """Motivo curto se a vaga é exclusiva para pessoas com deficiência, senão None."""
+    titulo = normalizar_texto(getattr(vaga, "titulo", "") or "")
+    if _PCD_TITULO_RE.search(titulo):
+        return "vaga PCD (exclusiva para pessoas com deficiência)"
+    descricao = normalizar_texto((getattr(vaga, "descricao", "") or "")[:1500])
+    if _PCD_EXCLUSIVA_RE.search(descricao):
+        return "vaga exclusiva para pessoas com deficiência (PCD)"
+    return None
+
+
+def filtrar_vagas_pcd(vagas: list) -> tuple[list, list[tuple]]:
+    """Separa as vagas comuns das exclusivas PCD. Retorna (validas, [(vaga, motivo)])."""
+    validas, descartadas = [], []
+    for vaga in vagas:
+        motivo = motivo_vaga_pcd(vaga)
+        if motivo:
+            descartadas.append((vaga, motivo))
+        else:
+            validas.append(vaga)
+    return validas, descartadas
+
+
+# ---------------------------------------------------------------------------
 # Região (UF)
 # ---------------------------------------------------------------------------
 

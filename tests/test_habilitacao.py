@@ -175,3 +175,13 @@ def test_filtrar_separa_validas_e_descartadas_com_o_motivo(vaga):
 
 def test_lista_vazia(vaga):
     assert filtrar_por_habilitacao([], AB) == ([], [])
+
+
+def test_motorista_cnh_e_no_titulo_e_descartado_para_quem_tem_ab(vaga):
+    # Título real que passou pelo filtro: "Motorista CNH E".
+    v = vaga(titulo="Motorista CNH E – Terceirização de Serviços – São Cristóvão")
+    assert motivo_de_eliminacao(v, ("A", "B")) is not None
+    v2 = vaga(titulo="Motorista CNH B – Rio de Janeiro")
+    assert motivo_de_eliminacao(v2, ("A", "B")) is None
+    v3 = vaga(titulo="Auxiliar Administrativo", descricao="CNH e experiência serão diferenciais.")
+    assert motivo_de_eliminacao(v3, ("A", "B")) is None
