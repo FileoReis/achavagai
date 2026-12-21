@@ -1,3 +1,9 @@
+## 20/12/2026 — Cargos indesejados descartados e mais termos de CPD
+
+- Novo filtro `FILTRAR_CARGOS_INDESEJADOS` (ligado): descarta pelo título ajudante/auxiliar de caminhão, ajudante/auxiliar de motorista, porteiro, motoboy, ciclista, guincho e reboque, antes do ranking e depois da leitura da página. Auxiliar Administrativo e Motorista Categoria B continuam normalmente.
+- A família CPD ganhou os termos de busca "Supervisor de CPD" e "Gerente de CPD", além de Auxiliar/Assistente/Operador de CPD.
+- Testes: 643 aprovados (eram 642).
+
 ## 19/12/2026 — Descarte de CNH fora de A/B/AB e de vagas PCD exclusivas
 
 - "Motorista CNH E" no título agora é reconhecido como exigência de categoria E e descartado para quem tem AB (antes o E sozinho só valia em lista, para não confundir com a conjunção "e" na descrição; no título não há essa ambiguidade).

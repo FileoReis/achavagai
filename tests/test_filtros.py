@@ -201,3 +201,25 @@ def test_vaga_pcd_exclusiva_e_descartada_mas_cpd_fica(vaga):
     validas, descartadas = filtros.filtrar_vagas_pcd([pcd_titulo, pcd_desc, cpd, inclusiva])
     assert validas == [cpd, inclusiva]
     assert [v for v, _ in descartadas] == [pcd_titulo, pcd_desc]
+
+
+def test_cargos_indesejados_sao_descartados_e_os_alvo_ficam(vaga):
+    indesejadas = [
+        vaga(titulo="Ajudante de Caminhão"),
+        vaga(titulo="Auxiliar de Motorista - Entregas"),
+        vaga(titulo="Ajudante de motorista"),
+        vaga(titulo="Porteiro Diurno"),
+        vaga(titulo="Motoboy Entregador"),
+        vaga(titulo="Ciclista Entregador"),
+        vaga(titulo="Operador de Guincho"),
+        vaga(titulo="Motorista de Reboque"),
+    ]
+    alvo = [
+        vaga(titulo="Auxiliar Administrativo"),
+        vaga(titulo="Motorista Categoria B"),
+        vaga(titulo="Auxiliar de CPD"),
+        vaga(titulo="Gerente de CPD"),
+    ]
+    validas, descartadas = filtros.filtrar_cargos_indesejados(indesejadas + alvo)
+    assert validas == alvo
+    assert [v for v, _ in descartadas] == indesejadas

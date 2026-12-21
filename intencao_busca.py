@@ -90,6 +90,8 @@ _ALIASES_POR_FAMILIA: dict[str, tuple[str, ...]] = {
         "Operador de CPD",
         "Auxiliar de CPD",
         "Assistente de CPD",
+        "Supervisor de CPD",
+        "Gerente de CPD",
         "Operador de Sistemas",
     ),
     "administrativo": (

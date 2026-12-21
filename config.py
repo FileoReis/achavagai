@@ -247,6 +247,11 @@ FILTRAR_POR_HABILITACAO = True
 # aceita PCD continua. Não confundir PCD com CPD.
 FILTRAR_VAGAS_PCD = True
 
+# Descarta cargos que não interessam (pedido do Leo em 20/12/2026): ajudante ou
+# auxiliar de caminhão, ajudante ou auxiliar de motorista, porteiro, motoboy,
+# ciclista, guincho e reboque. Só o título da vaga decide.
+FILTRAR_CARGOS_INDESEJADOS = True
+
 # Histórico local (vagas já vistas + notas da IA em cache). Fica na pasta do
 # projeto. Notas em cache valem por este número de dias.
 HISTORICO_ARQUIVO = ".achavagai_historico.json"

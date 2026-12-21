@@ -70,9 +70,11 @@ from filtros import (
     filtrar_encerradas,
     filtrar_por_data,
     filtrar_por_regiao,
+    filtrar_cargos_indesejados,
     filtrar_vagas_pcd,
     idade_em_dias,
     motivo_de_encerramento,
+    motivo_cargo_indesejado,
     motivo_vaga_pcd,
     remover_duplicadas,
 )
@@ -1029,6 +1031,19 @@ def _executar(args) -> None:
             _gerar_painel_vazio(args, filtros, perfil, termos_intencao)
             sys.exit(0)
 
+    if _cfg("FILTRAR_CARGOS_INDESEJADOS", True):
+        vagas, vagas_indesejadas = filtrar_cargos_indesejados(vagas)
+        if vagas_indesejadas:
+            console.print(
+                f"[dim]{len(vagas_indesejadas)} vaga(s) de cargo indesejado (ajudante de "
+                "caminhão/motorista, porteiro, motoboy, ciclista, guincho, reboque) "
+                "foram descartadas.[/dim]"
+            )
+        if not vagas:
+            console.print("[red]Todas as vagas encontradas eram de cargos indesejados.[/red]")
+            _gerar_painel_vazio(args, filtros, perfil, termos_intencao)
+            sys.exit(0)
+
     def regra_depois_da_leitura(vaga) -> str | None:
         """Regras que podem mudar depois de ler a página da vaga: a descrição completa pode
         revelar a CNH exigida, e a página costuma ter a data de publicação (e o prazo)."""
@@ -1038,6 +1053,10 @@ def _executar(args) -> None:
                 return motivo
         if _cfg("FILTRAR_VAGAS_PCD", True):
             motivo = motivo_vaga_pcd(vaga)
+            if motivo:
+                return motivo
+        if _cfg("FILTRAR_CARGOS_INDESEJADOS", True):
+            motivo = motivo_cargo_indesejado(vaga)
             if motivo:
                 return motivo
         if dias_maximo:

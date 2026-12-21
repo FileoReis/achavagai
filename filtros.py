@@ -362,6 +362,40 @@ def filtrar_vagas_pcd(vagas: list) -> tuple[list, list[tuple]]:
 
 
 # ---------------------------------------------------------------------------
+# Cargos indesejados (pedido do Leo em 20/12/2026)
+# ---------------------------------------------------------------------------
+# Ajudante/auxiliar de caminhão ou de motorista, porteiro, motoboy, ciclista,
+# guincho e reboque não interessam, mesmo quando o portal mistura com as
+# buscas de motorista/administrativo. Só o título decide: "Auxiliar
+# Administrativo" e "Motorista Categoria B" continuam normalmente.
+_CARGOS_INDESEJADOS_RE = re.compile(
+    r"(\b(ajudante|auxiliar)\s+(de\s+)?(caminhao|motorista)\b"
+    r"|\bporteiro\b|\bmotoboy\b|\bciclista\b"
+    r"|\bguincho\b|\bguincheiro\b|\breboque\b|\brebocador\b)"
+)
+
+
+def motivo_cargo_indesejado(vaga) -> str | None:
+    """Motivo curto se o título é de cargo que o Leo mandou descartar, senão None."""
+    titulo = normalizar_texto(getattr(vaga, "titulo", "") or "")
+    if _CARGOS_INDESEJADOS_RE.search(titulo):
+        return "cargo indesejado (ajudante de caminhão/motorista, porteiro, motoboy, ciclista, guincho ou reboque)"
+    return None
+
+
+def filtrar_cargos_indesejados(vagas: list) -> tuple[list, list[tuple]]:
+    """Separa as vagas dos cargos indesejados. Retorna (validas, [(vaga, motivo)])."""
+    validas, descartadas = [], []
+    for vaga in vagas:
+        motivo = motivo_cargo_indesejado(vaga)
+        if motivo:
+            descartadas.append((vaga, motivo))
+        else:
+            validas.append(vaga)
+    return validas, descartadas
+
+
+# ---------------------------------------------------------------------------
 # Região (UF)
 # ---------------------------------------------------------------------------
 

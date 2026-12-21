@@ -105,7 +105,8 @@ def test_segunda_leva_roda_quando_fonte_vem_quase_vazia():
     busca, consultas = _fonte_que_registra({})
     main._buscar_na_fonte("Portal teste", busca, ["Auxiliar de CPD"])
     assert consultas == [
-        "Auxiliar de CPD", "Operador de CPD", "Assistente de CPD", "Operador de Sistemas",
+        "Auxiliar de CPD", "Operador de CPD", "Assistente de CPD", "Supervisor de CPD",
+        "Gerente de CPD", "Operador de Sistemas",
     ]
 
 
