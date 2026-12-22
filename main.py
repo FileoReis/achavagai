@@ -686,7 +686,7 @@ def _montar_urls_busca_manual(fonte: str, termos: list[str], cidade: str) -> lis
     return urls
 
 
-def buscar_todas_vagas(filtros: dict) -> list:
+def buscar_todas_vagas(filtros: dict, ao_concluir_fonte=None) -> list:
     termos = dividir_palavras_chave(filtros["palavra_chave"]) or [""]
     fontes = _montar_fontes(filtros)
     resultados: dict[str, dict] = {}
@@ -712,6 +712,8 @@ def buscar_todas_vagas(filtros: dict) -> list:
                     resultado = futuro.result()
                     resultados[resultado["nome"]] = resultado
                     _relatar_fonte(resultado, len(termos) > 1)
+                    if ao_concluir_fonte:
+                        ao_concluir_fonte(resultado)
             except KeyboardInterrupt:
                 pool.shutdown(wait=False, cancel_futures=True)
                 raise
@@ -722,6 +724,8 @@ def buscar_todas_vagas(filtros: dict) -> list:
                 resultado = _buscar_na_fonte(nome, funcao, termos)
                 resultados[nome] = resultado
                 _relatar_fonte(resultado, len(termos) > 1)
+                if ao_concluir_fonte:
+                    ao_concluir_fonte(resultado)
 
     # Junta na ordem fixa das fontes, para o resultado não depender de quem terminou antes.
     todas = []

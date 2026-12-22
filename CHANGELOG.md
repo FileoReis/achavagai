@@ -1,3 +1,11 @@
+## 22/12/2026 — API do app (PWA) com busca assíncrona
+
+- Novo `api.py` (FastAPI): `POST /buscar` inicia a busca com os filtros do app (cidade, cargos, dias, CNH, descartes, prioridade CPD, meta) e devolve um id; `GET /buscar/{id}` mostra status, progresso por fonte e o resultado com nota da IA, selo CPD, salário, cidade, data, fonte, link e motivo; `GET /healthz` para o Render. CPD vem primeiro quando a prioridade está ligada.
+- Autenticação por token (`ACHAVAGAI_API_TOKEN` no servidor, cabeçalho `X-AchaVagAI-Token`); sem token configurado a API recusa buscas. As chaves Gemini/Jooble ficam só no servidor e nunca são devolvidas.
+- `buscar_todas_vagas` ganhou callback opcional de progresso por fonte, sem mudar o comportamento do CLI.
+- `render.yaml` para deploy gratuito no Render (serviço separado `achavagai-api`); chaves e token entram só no painel do Render.
+- Testes: 648 aprovados (eram 643).
+
 ## 20/12/2026 — Cargos indesejados descartados e mais termos de CPD
 
 - Novo filtro `FILTRAR_CARGOS_INDESEJADOS` (ligado): descarta pelo título ajudante/auxiliar de caminhão, ajudante/auxiliar de motorista, porteiro, motoboy, ciclista, guincho e reboque, antes do ranking e depois da leitura da página. Auxiliar Administrativo e Motorista Categoria B continuam normalmente.

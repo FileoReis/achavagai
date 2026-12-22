@@ -1,0 +1,24 @@
+# Deploy gratuito do motor de busca do AchaVagAI (API do app PWA).
+# As chaves (GEMINI_API_KEY_1..3, JOOBLE_API_KEY) e o token de acesso
+# (ACHAVAGAI_API_TOKEN) são cadastrados só no painel do Render, nunca aqui.
+services:
+  - type: web
+    name: achavagai-api
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn api:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.7"
+      - key: ACHAVAGAI_API_TOKEN
+        sync: false
+      - key: GEMINI_API_KEY_1
+        sync: false
+      - key: GEMINI_API_KEY_2
+        sync: false
+      - key: GEMINI_API_KEY_3
+        sync: false
+      - key: JOOBLE_API_KEY
+        sync: false

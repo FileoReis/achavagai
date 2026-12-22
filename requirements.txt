@@ -14,3 +14,7 @@ python-dateutil>=2.9.0
 # Só é usado se você configurar ANTHROPIC_API_KEY (Claude). Com o Gemini não faz falta,
 # mas deixei instalado como antes para a opção "claude" do assistente de configuração funcionar.
 anthropic>=0.40.0
+
+# API do app (PWA): servidor web assíncrono da busca (api.py).
+fastapi>=0.115.0
+uvicorn>=0.32.0
