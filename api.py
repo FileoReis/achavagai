@@ -138,6 +138,8 @@ def _vaga_json(vaga, nota: float, motivo: str) -> dict:
         "avaliada_por_ia": motivo != MOTIVO_SEM_IA,
         "cpd": _eh_cpd(vaga.titulo),
         "termo_busca": getattr(vaga, "termo_busca", ""),
+        "ja_candidatado": bool(getattr(vaga, "ja_candidatado_em", "")),
+        "ja_candidatado_em": getattr(vaga, "ja_candidatado_em", "") or None,
         "descricao": (vaga.descricao or "")[:1200],
     }
 
@@ -197,6 +199,34 @@ def _rodar_busca(busca_id: str, pedido: PedidoBusca) -> None:
         if pedido.descartar_cargos_indesejados:
             vagas, indesejadas = filtrar_cargos_indesejados(vagas)
             descartes["cargos_indesejados"] = len(indesejadas)
+        # Melhoria 1: confirmar data real das sem data mais bem ranqueadas.
+        if pedido.dias and vagas:
+            import descricoes
+            from cache_local import CacheDescricoes
+
+            texto_pre = (pedido.curriculo_texto or "").strip() or PERFIL_PADRAO
+            sem_data_ordenadas = [
+                vaga for vaga, _n, _m in ranquear_por_similaridade(texto_pre, vagas)
+                if idade_em_dias(getattr(vaga, "data_publicacao", "")) is None
+            ]
+            if sem_data_ordenadas:
+                ids_sem_data = {id(v) for v in sem_data_ordenadas}
+                vagas, stats_datas = descricoes.confirmar_datas_sem_data(
+                    sem_data_ordenadas + [v for v in vagas if id(v) not in ids_sem_data],
+                    dias_maximo=pedido.dias,
+                    cache=CacheDescricoes(motor.BASE_DIR / ".achavagai_cache_descricoes.json"),
+                )
+                descartes["antigas_apos_confirmar_data"] = stats_datas["antigas_descartadas"]
+                descartes["datas_confirmadas_na_pagina"] = stats_datas["datas_confirmadas"]
+        # Melhoria 2: marcar já candidatadas (continuam no resultado, sinalizadas).
+        try:
+            from candidaturas import HistoricoCandidaturas
+
+            HistoricoCandidaturas(
+                motor.BASE_DIR / motor._cfg("CANDIDATURAS_ARQUIVO", "historico_candidaturas.json")
+            ).marcar(vagas)
+        except Exception:
+            pass
         atualizar(descartes=descartes, total_elegiveis=len(vagas))
 
         def regra_depois_da_leitura(vaga) -> Optional[str]:

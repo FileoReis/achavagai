@@ -263,3 +263,19 @@ CACHE_VALIDADE_DIAS = 14
 CACHE_DESCRICOES_ATIVO = True
 CACHE_DESCRICOES_TTL_DIAS = 7
 CACHE_DESCRICOES_ARQUIVO = ".achavagai_cache_descricoes.json"
+
+# Melhoria 1 (24/12/2026): confirmar a data real das vagas sem data. As mais
+# bem ranqueadas sem data confirmada têm a página aberta (até este limite de
+# páginas novas por execução; cache não conta) para extrair a data de
+# publicação. As mais velhas que a janela --dias são descartadas; as que
+# continuam sem data extraível ficam na aba "Data não confirmada", como antes.
+CONFIRMAR_DATAS_SEM_DATA = True
+CONFIRMAR_DATAS_LIMITE = 80
+
+# Melhoria 2 (24/12/2026): anti-duplicação. Histórico local de candidaturas
+# já enviadas (dado pessoal, ignorado pelo git; no repo só o exemplo vazio).
+# Vaga já candidatada sai da lista principal/top do dia, marcada na planilha
+# com "Já candidatado em dd/mm/aaaa", mas continua na exportação completa.
+# Registrar: python main.py --registrar-candidatura URL --empresa X --cargo Y
+# Importar registro: python main.py --importar-candidaturas registro.md
+CANDIDATURAS_ARQUIVO = "historico_candidaturas.json"

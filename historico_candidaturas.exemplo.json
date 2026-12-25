@@ -1,0 +1,13 @@
+{
+ "versao": 1,
+ "candidaturas": [
+  {
+   "url": "https://exemplo.com/vaga/123",
+   "url_normalizada": "https://exemplo.com/vaga/123",
+   "empresa": "Empresa Exemplo",
+   "cargo": "Auxiliar Administrativo",
+   "chave_empresa_cargo": "empresa exemplo|auxiliar administrativo",
+   "data": "2026-12-24"
+  }
+ ]
+}

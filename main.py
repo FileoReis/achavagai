@@ -875,6 +875,13 @@ def criar_parser() -> argparse.ArgumentParser:
                         help="Ignora as notas guardadas de execuções anteriores e pede tudo de novo à IA.")
     parser.add_argument("--sem-analise-profunda", action="store_true",
                         help="Não abre a página de cada vaga para ler a descrição completa (mais rápido, notas menos precisas).")
+    parser.add_argument("--registrar-candidatura", default=None, metavar="URL",
+                        help="Registra uma candidatura já enviada no histórico anti-duplicação e sai (use com --empresa/--cargo).")
+    parser.add_argument("--empresa", default="", help="Empresa da candidatura registrada com --registrar-candidatura")
+    parser.add_argument("--cargo-candidatura", default="", help="Cargo da candidatura registrada com --registrar-candidatura")
+    parser.add_argument("--data-candidatura", default=None, help="Data da candidatura (AAAA-MM-DD ou DD/MM/AAAA); padrão: hoje")
+    parser.add_argument("--importar-candidaturas", default=None, metavar="ARQUIVO.md",
+                        help="Importa o registro de candidaturas em Markdown para o histórico anti-duplicação e sai.")
     return parser
 
 
@@ -1048,6 +1055,52 @@ def _executar(args) -> None:
             _gerar_painel_vazio(args, filtros, perfil, termos_intencao)
             sys.exit(0)
 
+    # -- Melhoria 1: data real das vagas sem data -------------------------------
+    # As sem data mais bem ranqueadas (pré-ranking local) têm a página aberta
+    # para confirmar a data; as velhas além da janela caem aqui, com registro.
+    if dias_maximo and _cfg("CONFIRMAR_DATAS_SEM_DATA", True) and not args.sem_analise_profunda:
+        sem_data_ordenadas = [
+            vaga for vaga, _nota, _motivo in ranquear_por_similaridade(perfil.texto_para_ia, vagas)
+            if idade_em_dias(getattr(vaga, "data_publicacao", "")) is None
+        ]
+        if sem_data_ordenadas:
+            from cache_local import CacheDescricoes
+
+            ids_sem_data = {id(v) for v in sem_data_ordenadas}
+            vagas, stats_datas = descricoes.confirmar_datas_sem_data(
+                sem_data_ordenadas + [v for v in vagas if id(v) not in ids_sem_data],
+                dias_maximo=dias_maximo,
+                limite=int(_cfg("CONFIRMAR_DATAS_LIMITE", 80)),
+                cache=CacheDescricoes(BASE_DIR / _cfg("CACHE_DESCRICOES_ARQUIVO", ".achavagai_cache_descricoes.json")),
+            )
+            if stats_datas["tentadas"] or stats_datas["datas_confirmadas"]:
+                console.print(
+                    f"[dim]Data confirmada na página para {stats_datas['datas_confirmadas']} vaga(s) "
+                    f"que vieram sem data ({stats_datas['tentadas']} página(s) aberta(s), "
+                    f"{stats_datas['do_cache']} do cache); {stats_datas['antigas_descartadas']} "
+                    f"descartada(s) depois de ler a página da vaga, publicada há mais de {dias_maximo} dias; "
+                    f"{stats_datas['sem_data_restantes']} continuam sem data confirmada.[/dim]"
+                )
+            if not vagas:
+                console.print("[red]Todas as vagas sem data eram antigas demais. Tente aumentar o número de dias.[/red]")
+                _gerar_painel_vazio(args, filtros, perfil, termos_intencao)
+                sys.exit(0)
+
+    # -- Melhoria 2: anti-duplicação -------------------------------------------
+    from candidaturas import HistoricoCandidaturas
+
+    historico_candidaturas = HistoricoCandidaturas(
+        BASE_DIR / _cfg("CANDIDATURAS_ARQUIVO", "historico_candidaturas.json")
+    )
+    if historico_candidaturas.aviso:
+        console.print(f"[dim]{escape(historico_candidaturas.aviso)}[/dim]")
+    ja_candidatadas = historico_candidaturas.marcar(vagas)
+    if ja_candidatadas:
+        console.print(
+            f"[dim]{ja_candidatadas} vaga(s) já candidatada(s) antes foram marcadas e saíram "
+            "da lista principal do dia (continuam na planilha completa).[/dim]"
+        )
+
     def regra_depois_da_leitura(vaga) -> str | None:
         """Regras que podem mudar depois de ler a página da vaga: a descrição completa pode
         revelar a CNH exigida, e a página costuma ter a data de publicação (e o prazo)."""
@@ -1164,6 +1217,7 @@ def _executar(args) -> None:
         if not usou_ia:
             console.print("[dim]Sem notas da IA, a nota mínima não foi aplicada (a pontuação local não é comparável). Use --nota-minima para forçar.[/dim]")
 
+    ranking = [item for item in ranking if not getattr(item[0], "ja_candidatado_em", "")]
     total_antes_filtro = len(ranking)
     ranking_antes_nota_minima = ranking  # ranking avaliado, antes do corte de nota
     ranking = [item for item in ranking if item[1] >= nota_minima or item[2] == MOTIVO_SEM_IA]
@@ -1323,8 +1377,44 @@ def _resumo_da_ia(resultado, nome_provedor: str | None) -> None:
         )
 
 
+def _comando_candidaturas(args) -> bool:
+    """--registrar-candidatura / --importar-candidaturas: mexe só no histórico
+    anti-duplicação e sai, sem rodar busca nem pedir currículo."""
+    if not (getattr(args, "registrar_candidatura", None) or getattr(args, "importar_candidaturas", None)):
+        return False
+    from candidaturas import HistoricoCandidaturas
+
+    historico = HistoricoCandidaturas(BASE_DIR / _cfg("CANDIDATURAS_ARQUIVO", "historico_candidaturas.json"))
+    if historico.aviso:
+        console.print(f"[dim]{escape(historico.aviso)}[/dim]")
+    if args.importar_candidaturas:
+        caminho = Path(args.importar_candidaturas)
+        if not caminho.is_file():
+            console.print(f"[red]Arquivo não encontrado: {escape(str(caminho))}[/red]")
+            sys.exit(1)
+        novas = historico.importar_registro_md(caminho.read_text(encoding="utf-8", errors="replace"))
+        historico.salvar()
+        console.print(f"[bold green]✓[/bold green] {novas} candidatura(s) importada(s); "
+                      f"histórico com {len(historico.candidaturas)} registro(s) em {escape(str(historico.caminho))}.")
+        return True
+    entrada = historico.registrar(
+        url=args.registrar_candidatura, empresa=args.empresa,
+        cargo=args.cargo_candidatura, data_candidatura=args.data_candidatura,
+    )
+    if entrada is None:
+        console.print("[yellow]Nada registrado: essa candidatura já constava no histórico "
+                      "ou faltou identificar a vaga (URL ou empresa+cargo).[/yellow]")
+        return True
+    historico.salvar()
+    console.print(f"[bold green]✓[/bold green] Candidatura registrada em {entrada['data']}: "
+                  f"{escape(entrada['cargo'] or entrada['url'])}")
+    return True
+
+
 def main(argv: list[str] | None = None) -> None:
     args = criar_parser().parse_args(argv)
+    if _comando_candidaturas(args):
+        return
     try:
         _executar(args)
     except KeyboardInterrupt:

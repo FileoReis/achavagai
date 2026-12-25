@@ -68,12 +68,13 @@ class CacheDescricoes:
         if self._agora() - float(item.get("ts", 0)) > self.ttl_segundos:
             return None
         descricao = str(item.get("descricao", "") or "")
-        if not descricao:
+        data = str(item.get("data", "") or "")
+        if not descricao and not data:
             return None
-        return descricao, str(item.get("data", "") or "")
+        return descricao, data
 
     def guardar(self, url: str, descricao: str, data: str = "") -> None:
-        if not self.ativo or not url or not (descricao or "").strip():
+        if not self.ativo or not url or not ((descricao or "").strip() or (data or "").strip()):
             return
         self.itens[_chave(url)] = {
             "descricao": descricao[:20000],

@@ -1,3 +1,10 @@
+## 24/12/2026 — Data real das vagas sem data e anti-duplicação de candidaturas
+
+- **Melhoria 1, data real:** as vagas sem data confirmada mais bem ranqueadas (pré-ranking local, até `CONFIRMAR_DATAS_LIMITE` = 80 páginas novas por execução, cache não conta) têm a página aberta para extrair a data de publicação (dados estruturados, metadados, `<time>`, "publicada em dd/mm/aaaa", "publicado há X dias/semanas"). As mais velhas que a janela `--dias` são descartadas com registro no log; as que continuam sem data extraível ficam na aba "Data não confirmada", como antes. O cache de descrições agora guarda também só a data, para não reabrir a mesma página todo dia. Desligar: `CONFIRMAR_DATAS_SEM_DATA = False`.
+- **Melhoria 2, anti-duplicação:** novo `candidaturas.py` com histórico local `historico_candidaturas.json` (dado pessoal, ignorado pelo git; no repo só `historico_candidaturas.exemplo.json`). Vaga já candidatada, casada por URL normalizada ou empresa+cargo normalizados (empresa confidencial nunca casa), sai da lista principal/top do dia e aparece na planilha completa com a coluna "Já candidatado em dd/mm/aaaa" (Link continua na coluna E). Registrar: `python main.py --registrar-candidatura URL --empresa X --cargo-candidatura Y`. Importar o registro do serviço diário: `python main.py --importar-candidaturas registro-candidaturas.md` (semeado com 76 candidaturas de 19 a 24/12/2026; 38 casáveis por empresa+cargo, o restante sem empresa identificável no registro fica só como histórico).
+- A API (`api.py`) expõe `ja_candidatado`/`ja_candidatado_em` em cada vaga e aplica a confirmação de datas, sem quebrar o contrato atual.
+- Testes: 660 aprovados (eram 648).
+
 ## 22/12/2026 — API do app (PWA) com busca assíncrona
 
 - Novo `api.py` (FastAPI): `POST /buscar` inicia a busca com os filtros do app (cidade, cargos, dias, CNH, descartes, prioridade CPD, meta) e devolve um id; `GET /buscar/{id}` mostra status, progresso por fonte e o resultado com nota da IA, selo CPD, salário, cidade, data, fonte, link e motivo; `GET /healthz` para o Render. CPD vem primeiro quando a prioridade está ligada.

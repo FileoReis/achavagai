@@ -314,7 +314,32 @@ def extrair_data_publicacao(html) -> str:
         achou = _DATA_POR_EXTENSO_RE.search(_texto_de(artigo)[:600])
         if achou:
             return achou.group(0)
+
+    # Texto visível da página: "publicada em 12/03/2026", "publicado há 5 dias",
+    # "há 2 semanas", "anunciada em 3 de abril de 2026". Só perto de palavras de
+    # publicação, para não confundir com prazo/comparecimento.
+    texto = _texto_de(soup.body or soup)[:20000]
+    achou = _DATA_TEXTO_PUBLICACAO_RE.search(texto)
+    if achou:
+        return achou.group(1).strip()
+    achou = _DATA_RELATIVA_PUBLICACAO_RE.search(texto)
+    if achou:
+        return achou.group(1).strip()
     return ""
+
+
+_DATA_TEXTO_PUBLICACAO_RE = re.compile(
+    r"(?:publicad[oa]|anunciad[oa]|postad[oa]|divulgad[oa]|cadastrad[oa])\s+"
+    r"(?:em|no dia|dia)?\s*:?\s*"
+    r"(\d{1,2}/\d{1,2}/\d{2,4}|\d{1,2}\s+de\s+[a-zA-Zçãéúí]{3,9}\.?\s+de\s+\d{4})",
+    re.IGNORECASE,
+)
+_DATA_RELATIVA_PUBLICACAO_RE = re.compile(
+    r"((?:publicad[oa]|anunciad[oa]|postad[oa])\s+h[áa]\s+(?:mais de\s+)?\d+\s*\+?\s*"
+    r"(?:hora|dia|semana|m[êe]s|ano)s?\b|h[áa]\s+(?:mais de\s+)?\d+\s*\+?\s*"
+    r"(?:dias?|semanas?|meses|anos?)\b)",
+    re.IGNORECASE,
+)
 
 
 def extrair_descricao(html) -> str:
@@ -451,10 +476,65 @@ def enriquecer_descricoes(
         if texto and len(texto) > len(getattr(vaga, "descricao", "") or ""):
             vaga.descricao = texto
             estatisticas["enriquecidas"] += 1
-            if cache:
-                cache.guardar(vaga.link, texto, data)
         else:
             estatisticas["falhas"] += 1
+        if cache and (texto or data):
+            # Guarda também só a data: confirmar a idade amanhã não reabre a página.
+            cache.guardar(vaga.link, texto or getattr(vaga, "descricao", "") or "", data)
     if cache:
         cache.salvar()
     return estatisticas
+
+
+def confirmar_datas_sem_data(
+    vagas: list,
+    dias_maximo: int | None = None,
+    limite: int | None = None,
+    cache=None,
+    baixar: Callable[[str], str | tuple[str, str]] | None = None,
+    ao_avancar: Callable[[int, int], None] | None = None,
+) -> tuple[list, dict]:
+    """Melhoria 1 (24/12/2026): vagas sem data confirmada, na ordem recebida
+    (quem chama ordena pelas mais bem ranqueadas primeiro), têm a página aberta
+    até `limite` páginas novas (cache não conta) para extrair a data real de
+    publicação. Quem ganha data velha além de `dias_maximo` sai da lista;
+    quem continua sem data extraível fica, como hoje, na aba sem data.
+
+    Devolve (vagas_mantidas, estatisticas) com tentadas, datas_confirmadas,
+    antigas_descartadas, sem_data_restantes e do_cache."""
+    from filtros import idade_em_dias
+
+    limite = int(limite if limite is not None else _cfg("CONFIRMAR_DATAS_LIMITE", 80))
+    sem_data = [
+        vaga for vaga in vagas
+        if idade_em_dias(getattr(vaga, "data_publicacao", "")) is None and getattr(vaga, "link", "")
+    ]
+    estatisticas = {
+        "tentadas": 0, "datas_confirmadas": 0, "antigas_descartadas": 0,
+        "sem_data_restantes": 0, "do_cache": 0, "ignoradas": 0,
+    }
+    if limite <= 0 or not sem_data:
+        estatisticas["sem_data_restantes"] = len(sem_data)
+        return vagas, estatisticas
+
+    # minimo gigante: abre a página mesmo se a descrição já veio boa, porque
+    # aqui o objetivo é a data. O cache de descrições guarda texto + data.
+    resultado = enriquecer_descricoes(
+        sem_data, limite=limite, minimo_caracteres=10 ** 9,
+        cache=cache, baixar=baixar, ao_avancar=ao_avancar,
+    )
+    estatisticas["tentadas"] = resultado["tentadas"]
+    estatisticas["do_cache"] = resultado["do_cache"]
+    estatisticas["ignoradas"] = resultado["ignoradas"]
+    estatisticas["datas_confirmadas"] = resultado["datas"]
+
+    mantidas = []
+    for vaga in vagas:
+        idade = idade_em_dias(getattr(vaga, "data_publicacao", ""))
+        if dias_maximo and idade is not None and idade > dias_maximo:
+            estatisticas["antigas_descartadas"] += 1
+            continue
+        if idade is None:
+            estatisticas["sem_data_restantes"] += 1
+        mantidas.append(vaga)
+    return mantidas, estatisticas

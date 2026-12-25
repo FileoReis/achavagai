@@ -55,7 +55,7 @@ _COLUNAS = [
     "Pontuação (%)", "Nova", "Cargo / Título", "Empresa", "Link",
     "Cidade", "Publicada em", "Fonte", "Motivo (IA)", "Classificação",
     "Data confirmada?", "Base da pontuação", "Situação da nota",
-    "Por que nesta posição",
+    "Por que nesta posição", "Já candidatado",
 ]
 
 
@@ -156,6 +156,8 @@ def _linha_vaga(
         base_pontuacao,
         situacao_nota,
         _texto_seguro_excel(getattr(vaga, "explicacao_ranking", "") or ""),
+        (f"Já candidatado em {vaga.ja_candidatado_em}"
+         if getattr(vaga, "ja_candidatado_em", "") else ""),
     ]
     return valores, categoria, data_confirmada, getattr(vaga, "link", "")
 
@@ -189,7 +191,7 @@ def _preencher_aba(
 
     larguras = {
         1: 14, 2: 8, 3: 50, 4: 26, 5: 62, 6: 22, 7: 21, 8: 18, 9: 60,
-        10: 25, 11: 18, 12: 34, 13: 30, 14: 52,
+        10: 25, 11: 18, 12: 34, 13: 30, 14: 52, 15: 24,
     }
     for indice, largura in larguras.items():
         if indice <= len(colunas):
@@ -925,7 +927,7 @@ def _preencher_aba_em_worksheet(
         ws.row_dimensions[linha].height = 42
     larguras = {
         1: 14, 2: 8, 3: 50, 4: 26, 5: 62, 6: 22, 7: 21, 8: 18, 9: 60,
-        10: 25, 11: 18, 12: 34, 13: 30, 14: 52,
+        10: 25, 11: 18, 12: 34, 13: 30, 14: 52, 15: 24,
     }
     for indice, largura in larguras.items():
         ws.column_dimensions[get_column_letter(indice)].width = largura

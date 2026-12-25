@@ -15,3 +15,6 @@ diagnosticos/
 *.html
 !tests/fixtures/*.html
 .achavagai_*.json
+
+# Histórico pessoal de candidaturas (anti-duplicação)
+historico_candidaturas.json
